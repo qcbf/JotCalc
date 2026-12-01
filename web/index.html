@@ -14,18 +14,33 @@
   <title>JotCalc</title>
   <style>
     #jotcalc-loading {
+      --ink: #202a2e;
+      --muted: #5b6169;
+      --track: #dfe9e8;
+      --accent: #0f6e6e;
       position: fixed;
       inset: 0;
       z-index: 1;
       display: grid;
-      place-content: center;
-      justify-items: center;
-      gap: 0.5rem;
+      place-items: center;
       padding: 1.5rem;
       background: #fff;
-      color: #5b6169;
+      color: var(--ink);
       font: 0.875rem/1.5 system-ui, sans-serif;
-      text-align: center;
+    }
+
+    #jotcalc-loading .loading-content {
+      display: grid;
+      gap: 0.5rem;
+      width: min(100%, 22rem);
+    }
+
+    #jotcalc-loading .loading-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.25rem 0.75rem;
     }
 
     #jotcalc-loading p {
@@ -33,45 +48,220 @@
     }
 
     #jotcalc-loading progress {
-      width: min(15rem, 75vw);
-      height: 0.875rem;
-      accent-color: #0f6e6e;
+      width: 100%;
+      height: 0.625rem;
+      accent-color: var(--accent);
+    }
+
+    #jotcalc-loading progress[value] {
+      appearance: none;
+      border: 0;
+      border-radius: 1rem;
+      overflow: hidden;
+      background: var(--track);
+    }
+
+    #jotcalc-loading progress[value]::-webkit-progress-bar {
+      background: var(--track);
+    }
+
+    #jotcalc-loading progress[value]::-webkit-progress-value {
+      background: var(--accent);
+      border-radius: 1rem;
+    }
+
+    #jotcalc-loading progress[value]::-moz-progress-bar {
+      background: var(--accent);
+      border-radius: 1rem;
+    }
+
+    #jotcalc-loading [hidden] {
+      display: none;
+    }
+
+    #jotcalc-loading-percent {
+      color: var(--accent);
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #jotcalc-loading-details {
+      color: var(--muted);
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
     }
 
     @media (prefers-color-scheme: dark) {
       #jotcalc-loading {
+        --ink: #e6ecef;
+        --muted: #b0b9bf;
+        --track: #303d41;
+        --accent: #81d4c8;
         color-scheme: dark;
         background: #15191c;
-        color: #b0b9bf;
-      }
-
-      #jotcalc-loading progress {
-        accent-color: #81d4c8;
       }
     }
   </style>
 </head>
 <body>
   <div id="jotcalc-loading">
-    <p id="jotcalc-loading-status" role="status">正在加载 JotCalc…</p>
-    <progress aria-labelledby="jotcalc-loading-status" max="4" value="1"></progress>
+    <div class="loading-content">
+      <div class="loading-row">
+        <p id="jotcalc-loading-status" role="status">正在加载 JotCalc…</p>
+        <span id="jotcalc-loading-percent" aria-hidden="true" hidden></span>
+      </div>
+      <progress aria-labelledby="jotcalc-loading-status"></progress>
+      <div id="jotcalc-loading-details" class="loading-row" aria-hidden="true" hidden>
+        <span id="jotcalc-loading-bytes"></span>
+        <span id="jotcalc-loading-time"></span>
+      </div>
+    </div>
   </div>
   <script>
     (() => {
       const loading = document.getElementById('jotcalc-loading');
       const progress = loading.querySelector('progress');
       const status = document.getElementById('jotcalc-loading-status');
-      const entrypointUrl = new URL('main.dart.js', document.baseURI).href;
+      const percent = document.getElementById('jotcalc-loading-percent');
+      const details = document.getElementById('jotcalc-loading-details');
+      const bytes = document.getElementById('jotcalc-loading-bytes');
+      const time = document.getElementById('jotcalc-loading-time');
+      const startupScripts = ['flutter_bootstrap.js', 'main.dart.js', 'jotcalc_entrypoint.js'].map(
+        path => new URL(path, document.baseURI).href,
+      );
+      let downloads;
+      let timer;
+      let latestData;
+      let samples;
+      const initialPhase = status.textContent;
+      let phase = initialPhase;
+      let finished = false;
+
+      function stopTracking() {
+        clearInterval(timer);
+        downloads = undefined;
+      }
+
+      function setPhase(message) {
+        phase = message;
+        if (!finished && !downloads) status.textContent = phase;
+      }
+
+      function useStatusOnly() {
+        if (finished) return;
+        stopTracking();
+        progress.removeAttribute('value');
+        progress.removeAttribute('aria-valuetext');
+        percent.hidden = true;
+        details.hidden = true;
+        status.textContent = phase;
+      }
+
+      function estimateTime(received, total) {
+        const now = performance.now();
+        samples.push({ time: now, bytes: received });
+        while (samples.length > 1 && samples[1].time <= now - 4000) {
+          samples.shift();
+        }
+        if (now - latestData >= 3500) return '正在等待网络数据…';
+        const elapsed = (now - samples[0].time) / 1000;
+        const transferred = received - samples[0].bytes;
+        if (elapsed < 1 || transferred <= 0) return '正在估算剩余时间…';
+        const seconds = Math.max(1, Math.ceil((total - received) * elapsed / transferred));
+        const duration = seconds < 60
+          ? `${seconds} 秒`
+          : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+        return `预计还需 ${duration}`;
+      }
+
+      function formatBytes(size) {
+        return size < 1e6 ? `${Math.floor(size / 1e3)} KB` : `${(size / 1e6).toFixed(1)} MB`;
+      }
+
+      function updateProgress() {
+        if (!downloads) return;
+        const files = Object.values(downloads);
+        const received = files.reduce((sum, file) => sum + file.received, 0);
+        const total = files.reduce((sum, file) => sum + file.size, 0);
+        const complete = files.every(file => file.complete);
+        const percentage = complete ? 100 : Math.min(99, Math.floor(received * 100 / total));
+        progress.max = total;
+        progress.value = complete ? total : Math.min(received, total - 1);
+        percent.textContent = `${percentage}%`;
+        bytes.textContent = `${formatBytes(received)} / ${formatBytes(total)}`;
+        time.textContent = complete ? '下载完成' : estimateTime(received, total);
+        progress.setAttribute('aria-valuetext', `${percent.textContent}，${time.textContent}`);
+        if (complete) {
+          stopTracking();
+          setPhase(phase === initialPhase ? '正在初始化计算器…' : phase);
+        }
+      }
+
+      function startTracking(sizes) {
+        downloads = Object.fromEntries(Object.entries(sizes).map(([path, size]) => [
+          path, { size, received: 0, complete: false },
+        ]));
+        latestData = performance.now();
+        samples = [];
+        status.textContent = '正在下载启动资源…';
+        percent.hidden = false;
+        details.hidden = false;
+        updateProgress();
+        timer = setInterval(updateProgress, 500);
+      }
+
+      function trackResponse(path, response) {
+        const file = downloads?.[path];
+        if (!file) return response;
+        if (!response.ok || !response.body) {
+          useStatusOnly();
+          return response;
+        }
+        const body = response.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) {
+            file.received += chunk.byteLength;
+            latestData = performance.now();
+            if (downloads && file.received > file.size) useStatusOnly();
+            controller.enqueue(chunk);
+          },
+          flush() {
+            if (!downloads) return;
+            if (file.received !== file.size) {
+              useStatusOnly();
+              return;
+            }
+            file.complete = true;
+            updateProgress();
+          },
+        }));
+        // Fetch decodes compressed bodies before exposing their bytes.
+        const contentType = response.headers.get('Content-Type');
+        return new Response(body, { headers: contentType ? { 'Content-Type': contentType } : undefined });
+      }
+
+      function rendererReady(path) {
+        const file = downloads?.[path];
+        if (!file || file.complete) return;
+        // Flutter can load the renderer from cross-origin storage without a fetch.
+        file.received = file.size;
+        file.complete = true;
+        updateProgress();
+      }
 
       function showLoadError() {
+        if (finished) return;
+        finished = true;
+        stopTracking();
         progress.hidden = true;
+        percent.hidden = true;
+        details.hidden = true;
         status.textContent = 'JotCalc 加载失败，请刷新页面重试。';
       }
 
       function handleScriptError(event) {
         const script = event.target;
-        if (script instanceof HTMLScriptElement &&
-            (script.id === 'jotcalc-bootstrap' || script.src === entrypointUrl)) {
+        if ((script instanceof HTMLScriptElement && startupScripts.includes(script.src)) ||
+            startupScripts.includes(event.filename)) {
           showLoadError();
         }
       }
@@ -80,12 +270,18 @@
       // Renderer failures can reject promises outside Flutter's load callback.
       window.addEventListener('unhandledrejection', showLoadError);
       window.addEventListener('flutter-first-frame', () => {
+        finished = true;
+        stopTracking();
         window.removeEventListener('error', handleScriptError, true);
         window.removeEventListener('unhandledrejection', showLoadError);
+        delete window.jotcalcLoading;
         loading.remove();
       }, { once: true });
+      window.jotcalcLoading = {
+        setPhase, useStatusOnly, startTracking, trackResponse, rendererReady, showLoadError,
+      };
     })();
   </script>
-  <script id="jotcalc-bootstrap" src="flutter_bootstrap.js" async></script>
+  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

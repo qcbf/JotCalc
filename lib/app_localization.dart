@@ -59,7 +59,7 @@ class AppStrings {
       ? const [
           'Use 0–9, +, -, *, /, . and % to enter an expression.',
           'Press Enter to calculate. With hold-to-save enabled, hold Enter or = to add the result to history.',
-          'Press Delete to clear the calculation or Backspace to erase at the cursor.',
+          'In the input field, Delete removes the next character or selected text, and Backspace erases backward. With focus outside the input field, Delete clears the calculation.',
           'Click or tap the current result to copy it.',
           'Tap a history entry to copy its result. Double-tap to load it into the calculator. Press and hold to delete it.',
           'Drag the handle at the top of the history pane to resize it.',
@@ -67,7 +67,7 @@ class AppStrings {
       : const [
           '用数字键和 +、-、*、/、.、% 输入算式。',
           '按回车计算。开启仅长按保存后，长按回车或 = 将结果加入历史。',
-          '按 Del 清空当前计算，按 Backspace 退格。',
+          '编辑算式时，Del 删除光标右侧的字符或选中的内容，Backspace 退格。焦点在输入框外时，按 Del 清空当前计算。',
           '单击当前结果可复制。',
           '单击历史记录可复制结果，双击可载入计算区，长按可删除。',
           '拖动历史栏右上角可调整宽度。',

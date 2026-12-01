@@ -146,6 +146,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   bool get _isProgrammer => _settings.mode == CalculatorMode.programmer;
 
+  FocusNode get _activeEditorFocus =>
+      _isProgrammer ? _programmer.focusNode : _editorFocus;
+
   KeyEventResult _onModeShortcut(KeyEvent event) {
     if (defaultTargetPlatform != TargetPlatform.windows ||
         event is! KeyDownEvent ||
@@ -182,9 +185,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
   KeyEventResult _onHardwareKey(FocusNode scope, KeyEvent event) =>
       _handleHardwareKey(
         event,
-        canConfirm:
-            scope.hasPrimaryFocus ||
-            (_isProgrammer ? _programmer.focusNode : _editorFocus).hasFocus,
+        canConfirm: scope.hasPrimaryFocus || _activeEditorFocus.hasFocus,
       );
 
   // Closing a Web drawer can leave focus outside the calculator's scope.
@@ -208,6 +209,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
         keyboard.isMetaPressed ||
         keyboard.isAltPressed) {
       _cancelEnterHold();
+      return KeyEventResult.ignored;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.delete &&
+        _activeEditorFocus.hasFocus) {
       return KeyEventResult.ignored;
     }
 
@@ -533,7 +539,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   Future<void> _openSettings() async {
-    (_isProgrammer ? _programmer.focusNode : _editorFocus).unfocus();
+    _activeEditorFocus.unfocus();
     _cancelEnterHold();
     final route = MaterialPageRoute<void>(
       builder: (context) => SettingsPage(
@@ -549,7 +555,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   void _applySettings(CalculatorSettings settings) {
     if (_settings.mode != settings.mode) {
-      (_isProgrammer ? _programmer.focusNode : _editorFocus).unfocus();
+      _activeEditorFocus.unfocus();
       _cancelEnterHold();
       _copyFeedbackTimer?.cancel();
       _copyFeedback = null;

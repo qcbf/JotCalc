@@ -452,11 +452,56 @@ void main() {
     expect(_display(tester).controller.text, '11');
     await type(LogicalKeyboardKey.backspace);
     expect(_display(tester).controller.text, '1');
+    _display(tester).focusNode.unfocus();
+    await tester.pump();
     await type(LogicalKeyboardKey.delete);
     expect(_display(tester).controller.text, isEmpty);
     expect(_display(tester).result, isNull);
     expect(saves, hasLength(2));
   });
+
+  for (final mode in CalculatorMode.values) {
+    testWidgets('Delete edits focused input in ${mode.name} mode', (
+      tester,
+    ) async {
+      await _start(
+        tester,
+        [],
+        snapshot: CalculatorSnapshot(settings: CalculatorSettings(mode: mode)),
+      );
+      await tester.enterText(find.byType(TextField), '12+345');
+      final display = _display(tester);
+      expect(display.focusNode.hasFocus, isTrue);
+      final controller = display.controller;
+
+      controller.selection = const TextSelection.collapsed(offset: 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(controller.text, '1+345');
+      expect(controller.selection, const TextSelection.collapsed(offset: 1));
+
+      controller.selection = const TextSelection(
+        baseOffset: 5,
+        extentOffset: 3,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(controller.text, '1+3');
+      expect(controller.selection, const TextSelection.collapsed(offset: 3));
+      expect(_display(tester).result, '4');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(controller.text, '1+3');
+
+      display.focusNode.unfocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      expect(controller.text, isEmpty);
+      expect(_display(tester).result, isNull);
+    }, skip: kIsWeb); // Browser-native editing needs a real browser key event.
+  }
 
   testWidgets(
     'desktop advanced keyboard input calculates, continues, and accepts pasted expressions',

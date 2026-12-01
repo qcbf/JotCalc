@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 Future<void> main(List<String> arguments) async {
@@ -41,18 +42,29 @@ Future<void> main(List<String> arguments) async {
     await index.writeAsString(
       html.replaceFirst(
         '<!-- release-preloads -->',
-        '''
-<link rel="preload" href="main.dart.js" as="script">
-  <link rel="preload" href="canvaskit/canvaskit.wasm" as="fetch" type="application/wasm" crossorigin>''',
+        '<link rel="preload" href="canvaskit/canvaskit.wasm" as="fetch" '
+            'type="application/wasm" crossorigin>',
       ),
     );
     final bootstrap = File.fromUri(staging.uri.resolve('flutter_bootstrap.js'));
     final script = await bootstrap.readAsString();
+    final downloadSizes = {
+      for (final path in ['main.dart.js', 'canvaskit/canvaskit.wasm'])
+        path: await File.fromUri(staging.uri.resolve(path)).length(),
+    };
     await bootstrap.writeAsString(
-      script.replaceFirst(
-        RegExp(r'^//# sourceMappingURL=flutter\.js\.map\r?\n', multiLine: true),
-        '',
-      ),
+      script
+          .replaceFirst(
+            '/* release-download-sizes */ null',
+            jsonEncode(downloadSizes),
+          )
+          .replaceFirst(
+            RegExp(
+              r'^//# sourceMappingURL=flutter\.js\.map\r?\n',
+              multiLine: true,
+            ),
+            '',
+          ),
     );
     // The bootstrap already embeds the loader.
     for (final name in ['flutter.js', 'flutter.js.map']) {
