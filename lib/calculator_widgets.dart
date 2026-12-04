@@ -9,22 +9,32 @@ import 'package:material_ui/material_ui.dart';
 import 'app_localization.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
+import 'compact_ellipsis_text.dart';
 
 const _tabularFigures = [FontFeature.tabularFigures()];
 
 class SettingsButton extends StatelessWidget {
-  const SettingsButton({super.key, required this.onPressed});
+  const SettingsButton({
+    super.key,
+    required this.onPressed,
+    this.compact = false,
+  });
 
   final VoidCallback onPressed;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: AppStrings.of(context).settings,
-    onPressed: onPressed,
-    color: Theme.of(context).colorScheme.onSurfaceVariant,
-    padding: EdgeInsets.zero,
-    icon: const Icon(Icons.more_horiz),
-  );
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: AppStrings.of(context).settings,
+      onPressed: onPressed,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      padding: EdgeInsets.zero,
+      iconSize: 12,
+      icon: const Icon(Icons.more_horiz),
+    );
+    return compact ? SizedBox.square(dimension: 24, child: button) : button;
+  }
 }
 
 class HistoryResizeHandle extends StatelessWidget {
@@ -86,7 +96,6 @@ class HistoryPane extends StatelessWidget {
     required this.onCopy,
     required this.onRecall,
     required this.onDelete,
-    this.copiedEntry,
     this.showDivider = false,
   });
 
@@ -96,7 +105,6 @@ class HistoryPane extends StatelessWidget {
   final ValueChanged<HistoryEntry> onCopy;
   final ValueChanged<HistoryEntry> onRecall;
   final ValueChanged<HistoryEntry> onDelete;
-  final HistoryEntry? copiedEntry;
   final bool showDivider;
 
   @override
@@ -136,7 +144,6 @@ class HistoryPane extends StatelessWidget {
                           return _HistoryRow(
                             key: ObjectKey(entry),
                             entry: entry,
-                            copied: entry == copiedEntry,
                             onCopy: () => onCopy(entry),
                             onRecall: () => onRecall(entry),
                             onDelete: () => onDelete(entry),
@@ -168,14 +175,12 @@ class _HistoryRow extends StatefulWidget {
   const _HistoryRow({
     super.key,
     required this.entry,
-    required this.copied,
     required this.onCopy,
     required this.onRecall,
     required this.onDelete,
   });
 
   final HistoryEntry entry;
-  final bool copied;
   final VoidCallback onCopy;
   final VoidCallback onRecall;
   final VoidCallback onDelete;
@@ -247,10 +252,9 @@ class _HistoryRowState extends State<_HistoryRow> {
                         fontSize: 10,
                       ),
                     ),
-                  Text(
+                  CompactEllipsisText(
                     entry.expression,
                     textAlign: TextAlign.right,
-                    overflow: TextOverflow.ellipsis,
                     maxLines: 2,
                     style: TextStyle(
                       color: colors.onSurfaceVariant,
@@ -259,50 +263,14 @@ class _HistoryRowState extends State<_HistoryRow> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Stack(
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          entry.result,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: _tabularFigures,
-                          ),
-                        ),
-                      ),
-                      if (widget.copied)
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Flexible(
-                                  child: ColoredBox(
-                                    color: colors.surfaceContainerLow,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Semantics(
-                                        liveRegion: true,
-                                        child: Text(
-                                          strings.copied,
-                                          style: TextStyle(
-                                            color: colors.primary,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
+                  CompactEllipsisText(
+                    entry.result,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: _tabularFigures,
+                    ),
                   ),
                 ],
               ),
@@ -346,22 +314,88 @@ class _PaperRule extends CustomPainter {
 class _ExpressionScrollBehavior extends MaterialScrollBehavior {
   const _ExpressionScrollBehavior();
 
-  // Include the desktop scrollbar's track margins in the gutter.
-  static const gutterWidth = 12.0;
-
   @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => super.buildScrollbar(
-    context,
-    Padding(
-      padding: const EdgeInsets.only(right: gutterWidth),
-      child: child,
-    ),
-    details,
+  ) => child;
+}
+
+typedef _EquationLayout = ({double width, double suffixWidth, bool inline});
+
+// RenderEditable reserves the cursor width and a one-pixel gap when wrapping.
+const _cursorWidth = 2.0;
+const _caretSpace = _cursorWidth + 1.0;
+
+_EquationLayout _fitEquation(
+  TextPainter expression,
+  TextPainter? suffix,
+  Size available,
+) {
+  expression.layout();
+  suffix?.layout();
+  final expressionWidth =
+      expression.maxIntrinsicWidth.ceilToDouble() + _caretSpace;
+  final suffixWidth = (suffix?.maxIntrinsicWidth ?? 0).ceilToDouble();
+  final singleWidth = math.max(available.width, expressionWidth + suffixWidth);
+  final baseline = expression.computeDistanceToActualBaseline(
+    TextBaseline.alphabetic,
   );
+  final suffixBaseline =
+      suffix?.computeDistanceToActualBaseline(TextBaseline.alphabetic) ?? 0.0;
+  final singleHeight =
+      math.max(baseline, suffixBaseline) +
+      math.max(
+        expression.height - baseline,
+        (suffix?.height ?? 0) - suffixBaseline,
+      );
+  double scale(double width, double height) => math.min(
+    1.0,
+    math.min(available.width / width, available.height / height),
+  );
+  final single = (width: singleWidth, suffixWidth: suffixWidth, inline: true);
+  final singleScale = scale(singleWidth, singleHeight);
+  // Prefer an intact equation (then an intact side of '=') when it can use
+  // at least 80% of the font size that breaking it across more lines would allow.
+  const keepTogether = 0.8;
+  if (singleScale >= keepTogether) return single;
+
+  double wrappedHeight(double width) {
+    expression.layout(maxWidth: width - _caretSpace);
+    suffix?.layout(maxWidth: width);
+    return expression.height + (suffix?.height ?? 0);
+  }
+
+  var width = math.max(
+    available.width,
+    math.max(
+      expression.preferredLineHeight + _caretSpace,
+      suffix?.preferredLineHeight ?? 0.0,
+    ),
+  );
+  final intactWidth = math.max(width, math.max(expressionWidth, suffixWidth));
+  var height = wrappedHeight(width);
+  if (height * available.width > available.height * width) {
+    var upper = intactWidth;
+    while (upper - width > 1) {
+      final middle = (width + upper) / 2;
+      if (wrappedHeight(middle) * available.width > available.height * middle) {
+        width = middle;
+      } else {
+        upper = middle;
+      }
+    }
+    width = upper;
+    height = wrappedHeight(width);
+  }
+
+  final preferredScale = scale(width, height) * keepTogether;
+  if (singleScale >= preferredScale) return single;
+  if (scale(intactWidth, wrappedHeight(intactWidth)) >= preferredScale) {
+    width = intactWidth;
+  }
+  return (width: width, suffixWidth: suffixWidth, inline: false);
 }
 
 class CalculationDisplay extends StatelessWidget {
@@ -376,9 +410,9 @@ class CalculationDisplay extends StatelessWidget {
     this.allowAdvancedInput = false,
     this.inputFormatter,
     this.result,
-    this.error,
+    this.issue,
+    this.showError = false,
     this.onCopy,
-    this.copied = false,
     this.footer,
   });
 
@@ -404,130 +438,214 @@ class CalculationDisplay extends StatelessWidget {
   final double smallFontSize;
   final TextInputFormatter? inputFormatter;
   final String? result;
-  final String? error;
+  final CalculationIssue? issue;
+  final bool showError;
   final VoidCallback? onCopy;
-  final bool copied;
   final Widget? footer;
+
+  Widget _buildEquation(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.bodyLarge!.copyWith(
+      fontFeatures: _tabularFigures,
+      letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context) ?? 0.45,
+      wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+      height: MediaQuery.maybeLineHeightScaleFactorOverrideOf(context) ?? 1.12,
+    );
+    final secondarySize = largeFontSize * 0.6;
+    final bold = MediaQuery.boldTextOf(context);
+    final expressionStyle = style.copyWith(
+      color: isResult ? colors.onSurfaceVariant : colors.onSurface,
+      fontSize: isResult ? secondarySize : largeFontSize,
+      fontWeight: bold
+          ? FontWeight.bold
+          : (isResult ? FontWeight.w400 : FontWeight.w600),
+    );
+    final hasFailed =
+        issue != null && (showError || issue != CalculationIssue.incomplete);
+    final suffixStyle = style.copyWith(
+      color: hasFailed
+          ? colors.error
+          : (result == null ? colors.onSurfaceVariant : colors.primary),
+      fontSize: isResult ? largeFontSize : secondarySize,
+      fontWeight: bold
+          ? FontWeight.bold
+          : (isResult ? FontWeight.w600 : FontWeight.w500),
+    );
+    final suffix = '=${result ?? '??'}';
+    final copy = result == null ? null : onCopy;
+    final editor = Semantics(
+      label: strings.expression,
+      child: ScrollConfiguration(
+        behavior: const _ExpressionScrollBehavior(),
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          onTap: onEdit,
+          showCursor: !isResult,
+          keyboardType: TextInputType.none,
+          inputFormatters: [
+            inputFormatter ??
+                (allowAdvancedInput
+                    ? _advancedExpressionFormatter
+                    : _expressionFormatter),
+          ],
+          autocorrect: false,
+          enableSuggestions: false,
+          maxLines: null,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.right,
+          scrollPhysics: const NeverScrollableScrollPhysics(),
+          scrollPadding: EdgeInsets.zero,
+          cursorColor: colors.primary,
+          cursorWidth: _cursorWidth,
+          style: expressionStyle,
+          decoration: null,
+        ),
+      ),
+    );
+    final resultLabel = Semantics(
+      label: isResult ? strings.result : strings.previewResult,
+      liveRegion: isResult,
+      button: copy != null,
+      onTapHint: copy == null ? null : strings.copyResult,
+      child: MouseRegion(
+        cursor: copy == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: copy,
+          child: Text(
+            suffix,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.right,
+            strutStyle: StrutStyle.fromTextStyle(
+              suffixStyle,
+              forceStrutHeight: true,
+            ),
+            style: suffixStyle,
+          ),
+        ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, bounds) => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        child: editor,
+        builder: (context, value, editor) {
+          if (bounds.biggest.isEmpty) return const SizedBox.shrink();
+          TextPainter measure(String text, TextStyle runStyle) => TextPainter(
+            text: TextSpan(text: text, style: runStyle),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.localeOf(context),
+            strutStyle: StrutStyle.fromTextStyle(
+              runStyle,
+              forceStrutHeight: true,
+            ),
+            textHeightBehavior: DefaultTextHeightBehavior.maybeOf(context),
+          );
+          final expressionPainter = measure(value.text, expressionStyle);
+          final hasInput = value.text.trim().isNotEmpty;
+          final suffixPainter = hasInput ? measure(suffix, suffixStyle) : null;
+          final layout = _fitEquation(
+            expressionPainter,
+            suffixPainter,
+            bounds.biggest,
+          );
+          expressionPainter.dispose();
+          suffixPainter?.dispose();
+          return FittedBox(
+            alignment: Alignment.bottomRight,
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: layout.width,
+              child: Flex(
+                direction: layout.inline ? Axis.horizontal : Axis.vertical,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: layout.inline
+                    ? CrossAxisAlignment.baseline
+                    : CrossAxisAlignment.end,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  SizedBox(
+                    width: layout.inline
+                        ? layout.width - layout.suffixWidth
+                        : layout.width,
+                    child: editor!,
+                  ),
+                  if (hasInput)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: layout.inline
+                            ? layout.suffixWidth
+                            : layout.width,
+                      ),
+                      child: resultLabel,
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
-    final expressionStyle = TextStyle(
-      color: isResult ? colors.onSurfaceVariant : colors.onSurface,
-      fontSize: isResult ? smallFontSize : largeFontSize,
-      fontWeight: isResult ? FontWeight.w400 : FontWeight.w600,
-      fontFeatures: _tabularFigures,
-      letterSpacing: 0.45,
-      height: 1.12,
-    );
-    final caption = error ?? result;
-    final copy = error == null ? onCopy : null;
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 2, 5),
+    final error = showError && issue != null
+        ? strings.calculationIssueLabel(issue!)
+        : null;
+    final body = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () {
+        onEdit();
+        focusNode.requestFocus();
+        controller.selection = TextSelection.collapsed(
+          offset: controller.text.length,
+        );
+      },
       child: LayoutBuilder(
-        builder: (context, constraints) => Column(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: Semantics(
-                  label: strings.expression,
-                  child: ScrollConfiguration(
-                    behavior: const _ExpressionScrollBehavior(),
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      onTap: onEdit,
-                      showCursor: !isResult,
-                      keyboardType: TextInputType.none,
-                      inputFormatters: [
-                        inputFormatter ??
-                            (allowAdvancedInput
-                                ? _advancedExpressionFormatter
-                                : _expressionFormatter),
-                      ],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      maxLines: null,
-                      textAlign: TextAlign.right,
-                      scrollPadding: EdgeInsets.zero,
-                      cursorColor: colors.primary,
-                      style: expressionStyle,
-                      decoration: InputDecoration.collapsed(
-                        hintText: '0',
-                        hintStyle: expressionStyle,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (caption != null)
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: 2,
-                  right: _ExpressionScrollBehavior.gutterWidth,
-                ),
-                child: Semantics(
-                  label: error == null
-                      ? (isResult ? strings.result : strings.previewResult)
-                      : strings.calculationError,
-                  liveRegion: isResult || error != null,
-                  button: copy != null,
-                  onTapHint: copy == null ? null : strings.copyResult,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: copy,
-                    child: MouseRegion(
-                      cursor: copy == null
-                          ? MouseCursor.defer
-                          : SystemMouseCursors.click,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: constraints.maxHeight * 0.64,
-                          ),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            reverse: true,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                caption,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: error != null
-                                      ? colors.error
-                                      : (isResult
-                                            ? colors.onSurface
-                                            : colors.onSurfaceVariant),
-                                  fontSize: isResult
-                                      ? largeFontSize
-                                      : smallFontSize,
-                                  fontWeight: isResult
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  fontFeatures: _tabularFigures,
-                                  height: 1.12,
-                                ),
-                              ),
-                            ),
-                          ),
+        builder: (context, bounds) => Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: math.min(8, bounds.maxWidth * 0.05),
+            vertical: math.min(5, bounds.maxHeight * 0.1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildEquation(context)),
+              if (error != null)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: bounds.maxHeight / 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Semantics(
+                      liveRegion: true,
+                      label: strings.calculationError,
+                      child: Text(
+                        error,
+                        style: TextStyle(
+                          color: colors.error,
+                          fontSize: smallFontSize,
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
     final borderRadius = BorderRadius.circular(12);
-    final display = DecoratedBox(
+    return DecoratedBox(
       position: footer == null
           ? DecorationPosition.background
           : DecorationPosition.foreground,
@@ -549,26 +667,6 @@ class CalculationDisplay extends StatelessWidget {
                 ],
               ),
             ),
-    );
-    if (!copied) return display;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        display,
-        Positioned(
-          top: 5,
-          left: 8,
-          child: IgnorePointer(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                strings.copied,
-                style: TextStyle(color: colors.primary, fontSize: 12),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

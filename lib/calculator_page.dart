@@ -10,14 +10,17 @@ import 'app_localization.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
 import 'calculator_widgets.dart';
+import 'compact_ellipsis_text.dart';
 import 'programmer_input.dart';
 import 'programmer_panel.dart';
 import 'settings_page.dart';
 
+enum _DisplayPhase { editing, confirmed, error }
+
 typedef _DisplayState = ({
   String? result,
-  CalculationIssue? error,
-  bool confirmed,
+  CalculationIssue? issue,
+  _DisplayPhase phase,
 });
 
 class CalculatorPage extends StatefulWidget {
@@ -50,8 +53,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
   final _programmer = ProgrammerInput();
   final _display = ValueNotifier<_DisplayState>((
     result: null,
-    error: null,
-    confirmed: false,
+    issue: null,
+    phase: _DisplayPhase.editing,
   ));
 
   late final bool _allowAdvancedInput = switch (defaultTargetPlatform) {
@@ -64,10 +67,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
   late final List<HistoryEntry> _history;
   Route<void>? _settingsRoute;
   String _evaluatedExpression = '';
-  ({String value, HistoryEntry? entry})? _copyFeedback;
-  Timer? _copyFeedbackTimer;
+  OverlayEntry? _toast;
+  Timer? _toastTimer;
   ({PhysicalKeyboardKey key, Timer timer})? _enterHold;
-  CalculationIssue? _draftIssue;
   bool _recordedCurrentResult = false;
   bool _skipDeleteConfirmation = false;
   bool _resizedHistory = false;
@@ -90,7 +92,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     FocusManager.instance.removeLateKeyEventHandler(_onUnhandledKey);
     _lifecycle.dispose();
     _cancelEnterHold();
-    _copyFeedbackTimer?.cancel();
+    _dismissToast();
     _editor.dispose();
     _editorFocus.dispose();
     _programmer.dispose();
@@ -107,27 +109,35 @@ class _CalculatorPageState extends State<CalculatorPage> {
     _recordedCurrentResult = false;
 
     String? result;
-    _draftIssue = null;
+    CalculationIssue? issue;
     try {
-      if (expression.isNotEmpty) {
+      if (expression.trim().isNotEmpty) {
         result = evaluateExpression(
           expression,
           allowAdvanced: _allowAdvancedInput,
         );
       }
     } on CalculationException catch (error) {
-      _draftIssue = error.issue;
+      issue = error.issue;
     }
 
-    _display.value = (result: result, error: null, confirmed: false);
+    _display.value = (
+      result: result,
+      issue: issue,
+      phase: _DisplayPhase.editing,
+    );
   }
 
   void _editExpression() {
     final display = _display.value;
-    if (!display.confirmed) return;
+    if (display.phase == _DisplayPhase.editing) return;
     _cancelEnterHold();
     _recordedCurrentResult = false;
-    _display.value = (result: display.result, error: null, confirmed: false);
+    _display.value = (
+      result: display.result,
+      issue: display.issue,
+      phase: _DisplayPhase.editing,
+    );
   }
 
   void _replaceExpression(String expression, [int? offset]) {
@@ -306,7 +316,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
 
     final display = _display.value;
-    if (display.confirmed) {
+    if (display.phase == _DisplayPhase.confirmed) {
       _editExpression();
       if (key == '⌫') {
         _editor.selection = TextSelection.collapsed(
@@ -374,14 +384,18 @@ class _CalculatorPageState extends State<CalculatorPage> {
       if (_editor.text.trim().isNotEmpty) {
         _display.value = (
           result: null,
-          error: _draftIssue ?? CalculationIssue.invalid,
-          confirmed: false,
+          issue: _display.value.issue ?? CalculationIssue.invalid,
+          phase: _DisplayPhase.error,
         );
       }
       return;
     }
 
-    _display.value = (result: value, error: null, confirmed: true);
+    _display.value = (
+      result: value,
+      issue: null,
+      phase: _DisplayPhase.confirmed,
+    );
     final record =
         !_recordedCurrentResult &&
         (addToHistory || !_settings.saveHistoryOnLongPress);
@@ -413,9 +427,12 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
     _evaluatedExpression = entry.expression;
     _replaceExpression(entry.expression);
-    _draftIssue = null;
     _recordedCurrentResult = true;
-    _display.value = (result: entry.result, error: null, confirmed: true);
+    _display.value = (
+      result: entry.result,
+      issue: null,
+      phase: _DisplayPhase.confirmed,
+    );
     _editorFocus.requestFocus();
   }
 
@@ -433,10 +450,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                CompactEllipsisText(
                   '${entry.expression} = ${entry.result}',
                   maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -518,10 +534,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     if (_settings.persistHistory) await _save();
   }
 
-  Future<void> _copyHistoryResult(HistoryEntry entry) =>
-      _copyValue(entry.result, historyEntry: entry);
-
-  Future<void> _copyValue(String value, {HistoryEntry? historyEntry}) async {
+  Future<void> _copyValue(String value) async {
     final mode = _settings.mode;
     try {
       await Clipboard.setData(ClipboardData(text: value.replaceAll('−', '-')));
@@ -531,11 +544,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
       return;
     }
     if (!mounted || mode != _settings.mode) return;
-    setState(() => _copyFeedback = (value: value, entry: historyEntry));
-    _copyFeedbackTimer?.cancel();
-    _copyFeedbackTimer = Timer(const Duration(seconds: 1), () {
-      setState(() => _copyFeedback = null);
-    });
+    _notify(
+      AppStrings.of(context).copied,
+      duration: const Duration(seconds: 1),
+    );
   }
 
   Future<void> _openSettings() async {
@@ -546,6 +558,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         initialSettings: _settings,
         allowAdvancedInput: _allowAdvancedInput,
         onChanged: _applySettings,
+        onNotify: _notify,
       ),
     );
     _settingsRoute = route;
@@ -557,8 +570,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     if (_settings.mode != settings.mode) {
       _activeEditorFocus.unfocus();
       _cancelEnterHold();
-      _copyFeedbackTimer?.cancel();
-      _copyFeedback = null;
+      _dismissToast();
       if (_historyScroll.hasClients) _historyScroll.jumpTo(0);
     }
     setState(() => _settings = settings);
@@ -608,12 +620,53 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
   }
 
-  void _notify(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-      );
+  void _dismissToast() {
+    _toastTimer?.cancel();
+    _toastTimer = null;
+    _toast?.remove();
+    _toast?.dispose();
+    _toast = null;
+  }
+
+  void _notify(
+    String message, {
+    Duration duration = const Duration(seconds: 2),
+  }) {
+    _dismissToast();
+    final toast = OverlayEntry(
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return IgnorePointer(
+          child: SafeArea(
+            minimum: const EdgeInsets.all(8),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Material(
+                color: colors.inverseSurface,
+                borderRadius: BorderRadius.circular(16),
+                elevation: 3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      message,
+                      style: TextStyle(color: colors.onInverseSurface),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    Overlay.of(context).insert(toast);
+    _toast = toast;
+    _toastTimer = Timer(duration, _dismissToast);
   }
 
   Widget _historyPane(
@@ -623,9 +676,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }) => HistoryPane(
     header: header,
     entries: entries,
-    copiedEntry: _copyFeedback?.entry,
     controller: _historyScroll,
-    onCopy: _copyHistoryResult,
+    onCopy: (entry) => _copyValue(entry.result),
     onRecall: inDrawer
         ? (entry) {
             _scaffoldKey.currentState?.closeDrawer();
@@ -644,23 +696,19 @@ class _CalculatorPageState extends State<CalculatorPage> {
       child: ValueListenableBuilder<_DisplayState>(
         valueListenable: _display,
         builder: (context, display, _) {
-          final strings = AppStrings.of(context);
           final result = display.result;
           return CalculationDisplay(
             controller: _editor,
             focusNode: _editorFocus,
             onEdit: _editExpression,
-            isResult: display.confirmed,
+            isResult: display.phase == _DisplayPhase.confirmed,
             allowAdvancedInput: _allowAdvancedInput,
             largeFontSize: largeFontSize,
             smallFontSize: smallFontSize,
             result: result,
-            error: display.error == null
-                ? null
-                : strings.calculationIssueLabel(display.error!),
+            issue: display.issue,
+            showError: display.phase == _DisplayPhase.error,
             onCopy: result == null ? null : () => _copyValue(result),
-            copied:
-                result != null && _copyFeedback == (value: result, entry: null),
           );
         },
       ),
@@ -770,8 +818,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Flexible(
-                                child: SettingsButton(onPressed: _openSettings),
+                              SettingsButton(
+                                onPressed: _openSettings,
+                                compact: true,
                               ),
                               Flexible(child: clearHistoryButton),
                               Flexible(
@@ -816,9 +865,6 @@ class _CalculatorPageState extends State<CalculatorPage> {
                                           ? () => _confirmProgrammer(
                                               addToHistory: true,
                                             )
-                                          : null,
-                                      copiedValue: _copyFeedback?.entry == null
-                                          ? _copyFeedback?.value
                                           : null,
                                       leadingActions: inlineHistory
                                           ? const []

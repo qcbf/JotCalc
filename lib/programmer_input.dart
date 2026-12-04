@@ -51,7 +51,8 @@ class ProgrammerInput extends ChangeNotifier {
   bool get confirmed => _confirmed;
   bool get canRecord => _result != null && !_recorded;
   BigInt? get value => editor.text.trim().isEmpty ? BigInt.zero : _result;
-  CalculationIssue? get error => _showError ? _issue : null;
+  CalculationIssue? get issue => _issue;
+  bool get showError => _showError;
   String? get result =>
       _result == null ? null : _format.radix.format(_result!, _format.wordSize);
 
@@ -79,8 +80,8 @@ class ProgrammerInput extends ChangeNotifier {
   }
 
   void edit() {
-    if (!_confirmed) return;
-    _confirmed = _recorded = false;
+    if (!_confirmed && !_showError) return;
+    _confirmed = _recorded = _showError = false;
     notifyListeners();
   }
 

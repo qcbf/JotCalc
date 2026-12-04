@@ -47,6 +47,10 @@
       margin: 0;
     }
 
+    .loading-ellipsis {
+      font-size: 0.5em;
+    }
+
     #jotcalc-loading progress {
       width: 100%;
       height: 0.625rem;
@@ -107,7 +111,7 @@
   <div id="jotcalc-loading">
     <div class="loading-content">
       <div class="loading-row">
-        <p id="jotcalc-loading-status" role="status">正在加载 JotCalc…</p>
+        <p id="jotcalc-loading-status" role="status">正在加载 JotCalc<span class="loading-ellipsis">…</span></p>
         <span id="jotcalc-loading-percent" aria-hidden="true" hidden></span>
       </div>
       <progress aria-labelledby="jotcalc-loading-status"></progress>
@@ -142,9 +146,20 @@
         downloads = undefined;
       }
 
+      function setLoadingText(element, message) {
+        if (!message.endsWith('…')) {
+          element.textContent = message;
+          return;
+        }
+        const ellipsis = document.createElement('span');
+        ellipsis.className = 'loading-ellipsis';
+        ellipsis.textContent = '…';
+        element.replaceChildren(message.slice(0, -1), ellipsis);
+      }
+
       function setPhase(message) {
         phase = message;
-        if (!finished && !downloads) status.textContent = phase;
+        if (!finished && !downloads) setLoadingText(status, phase);
       }
 
       function useStatusOnly() {
@@ -154,7 +169,7 @@
         progress.removeAttribute('aria-valuetext');
         percent.hidden = true;
         details.hidden = true;
-        status.textContent = phase;
+        setLoadingText(status, phase);
       }
 
       function estimateTime(received, total) {
@@ -189,7 +204,7 @@
         progress.value = complete ? total : Math.min(received, total - 1);
         percent.textContent = `${percentage}%`;
         bytes.textContent = `${formatBytes(received)} / ${formatBytes(total)}`;
-        time.textContent = complete ? '下载完成' : estimateTime(received, total);
+        setLoadingText(time, complete ? '下载完成' : estimateTime(received, total));
         progress.setAttribute('aria-valuetext', `${percent.textContent}，${time.textContent}`);
         if (complete) {
           stopTracking();
@@ -203,7 +218,7 @@
         ]));
         latestData = performance.now();
         samples = [];
-        status.textContent = '正在下载启动资源…';
+        setLoadingText(status, '正在下载启动资源…');
         percent.hidden = false;
         details.hidden = false;
         updateProgress();

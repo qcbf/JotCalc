@@ -13,11 +13,13 @@ class SettingsPage extends StatefulWidget {
     required this.initialSettings,
     required this.onChanged,
     required this.allowAdvancedInput,
+    required this.onNotify,
   });
 
   final CalculatorSettings initialSettings;
   final ValueChanged<CalculatorSettings> onChanged;
   final bool allowAdvancedInput;
+  final ValueChanged<String> onNotify;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -133,9 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
       debugPrint('Could not open the JotCalc project page: $error');
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppStrings.of(context).openProjectFailed)),
-    );
+    widget.onNotify(AppStrings.of(context).openProjectFailed);
   }
 
   @override

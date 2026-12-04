@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_localization.dart';
 import 'calculator_widgets.dart';
+import 'compact_ellipsis_text.dart';
 import 'programmer_calculation.dart';
 import 'programmer_input.dart';
 
@@ -14,7 +15,6 @@ class ProgrammerPanel extends StatelessWidget {
     required this.onEquals,
     required this.onCopy,
     this.onHoldEquals,
-    this.copiedValue,
     this.leadingActions = const [],
   });
 
@@ -22,7 +22,6 @@ class ProgrammerPanel extends StatelessWidget {
   final VoidCallback onEquals;
   final VoidCallback? onHoldEquals;
   final ValueChanged<String> onCopy;
-  final String? copiedValue;
   final List<Widget> leadingActions;
 
   @override
@@ -30,7 +29,6 @@ class ProgrammerPanel extends StatelessWidget {
     listenable: input,
     builder: (context, _) => LayoutBuilder(
       builder: (context, bounds) {
-        final strings = AppStrings.of(context);
         final wide = bounds.maxWidth >= 540;
         final compact = bounds.maxHeight < 480;
         final gap = compact ? 4.0 : 8.0;
@@ -78,11 +76,9 @@ class ProgrammerPanel extends StatelessWidget {
                         largeFontSize: compact ? 28 : 38,
                         smallFontSize: compact ? 13 : 16,
                         result: result,
-                        error: input.error == null
-                            ? null
-                            : strings.calculationIssueLabel(input.error!),
+                        issue: input.issue,
+                        showError: input.showError,
                         onCopy: result == null ? null : () => onCopy(result),
-                        copied: result != null && result == copiedValue,
                         footer: SizedBox(
                           height: radixHeight,
                           child: _RadixSelector(input: input),
@@ -136,11 +132,9 @@ class _ProgrammerToolbar extends StatelessWidget {
         ...leadingActions,
         Expanded(
           child: showTitle
-              ? Text(
+              ? CompactEllipsisText(
                   strings.programmerMode,
                   style: theme.textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 )
               : const SizedBox.shrink(),
         ),

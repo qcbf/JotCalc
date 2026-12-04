@@ -2,11 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart'
-    show
-        kDoubleTapMinTime,
-        kLongPressTimeout,
-        PointerDeviceKind,
-        PointerScrollEvent;
+    show kDoubleTapMinTime, kLongPressTimeout, PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -264,7 +260,17 @@ void main() {
     (tester) async {
       final saves = <CalculatorSnapshot>[];
       await _start(tester, saves);
-      await _press(tester, ['2', '+', '3', '4', '=']);
+      await _press(tester, ['2', '+', '3', '4']);
+      double expressionSize() =>
+          tester.widget<TextField>(find.byType(TextField)).style!.fontSize!;
+      double resultSize() =>
+          tester.widget<Text>(find.text('=36')).style!.fontSize!;
+      final editingSize = expressionSize();
+      final previewSize = resultSize();
+      expect(previewSize, editingSize * 0.6);
+      await _press(tester, ['=']);
+      expect(expressionSize(), previewSize);
+      expect(resultSize(), editingSize);
       expect(_display(tester).isResult, isTrue);
       expect(_display(tester).result, '36');
       expect(saves.single.history.single.expression, '2+34');
@@ -278,6 +284,8 @@ void main() {
       await tester.tapAt(editable.localToGlobal(localCaret.center));
       await tester.pump();
       expect(_display(tester).isResult, isFalse);
+      expect(expressionSize(), editingSize);
+      expect(resultSize(), previewSize);
       expect(_display(tester).controller.selection.baseOffset, 3);
       expect(
         tester.widget<TextField>(find.byType(TextField)).keyboardType,
@@ -297,105 +305,252 @@ void main() {
     },
   );
 
-  testWidgets('scrolls a long expression without covering it', (tester) async {
-    const caption = '121';
-    final controller = TextEditingController(
-      text: '${List.filled(120, '1+').join()}1',
-    );
+  testWidgets(
+    'fits and copies a full 64-bit binary preview above the radix bar',
+    (tester) async {
+      final copies = _captureClipboard();
+      await _start(
+        tester,
+        [],
+        snapshot: const CalculatorSnapshot(
+          settings: CalculatorSettings(mode: CalculatorMode.programmer),
+        ),
+        size: const Size(381, 452),
+      );
+      await tester.tap(_radix('bin'));
+      await tester.pump();
+      final bits = '1' * 64;
+      await tester.enterText(find.byType(TextField), bits);
+      await tester.pump();
+      final suffix = find.text('=$bits');
+      final paragraph = tester.renderObject<RenderParagraph>(suffix);
+      final lastDigit = paragraph
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: bits.length,
+              extentOffset: bits.length + 1,
+            ),
+          )
+          .single
+          .toRect();
+      final lastCorner = paragraph.localToGlobal(lastDigit.bottomRight);
+      expect(
+        tester.getRect(find.byType(CalculationDisplay)).contains(lastCorner),
+        isTrue,
+      );
+      expect(lastCorner.dy, lessThan(tester.getTopLeft(_radix('bin')).dy));
+      await tester.tap(suffix);
+      await tester.pump();
+      expect(copies, [bits]);
+      expect(_display(tester).controller.text, bits);
+      expect(_display(tester).isResult, isFalse);
+    },
+  );
+
+  testWidgets('fits the whole editable equation after wrapping and resizing', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: '2+3');
     final focusNode = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focusNode.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(platform: TargetPlatform.windows),
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 236,
-              height: 110,
-              child: CalculationDisplay(
-                controller: controller,
-                focusNode: focusNode,
-                onEdit: () {},
-                isResult: false,
-                largeFontSize: 28,
-                smallFontSize: 13,
-                result: caption,
+    Future<void> show(
+      Size size,
+      String result, {
+      bool confirmed = false,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: size,
+                child: CalculationDisplay(
+                  controller: controller,
+                  focusNode: focusNode,
+                  onEdit: () {},
+                  isResult: confirmed,
+                  largeFontSize: 28,
+                  smallFontSize: 13,
+                  result: result,
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
-    final scrollbar = find.byType(Scrollbar);
-    final scrollbarBounds = tester.getRect(scrollbar);
-    final painter = tester
-        .widgetList<CustomPaint>(
-          find.descendant(of: scrollbar, matching: find.byType(CustomPaint)),
-        )
-        .map((widget) => widget.foregroundPainter)
-        .whereType<ScrollbarPainter>()
-        .single;
-    final editable = tester
-        .state<EditableTextState>(find.byType(EditableText))
-        .renderEditable;
-    final editableRight = editable
-        .localToGlobal(Offset(editable.size.width, 0))
-        .dx;
-    expect(
-      scrollbarBounds.right - editableRight,
-      greaterThanOrEqualTo(painter.thickness + 2 * painter.crossAxisMargin),
-    );
-    expect(
-      tester.getRect(find.text(caption)).right,
-      closeTo(editableRight, 0.01),
-    );
+    final field = find.byType(EditableText);
+    Rect caret(int offset) {
+      final editable = tester.state<EditableTextState>(field).renderEditable;
+      final rect = editable.getLocalRectForCaret(TextPosition(offset: offset));
+      return Rect.fromPoints(
+        editable.localToGlobal(rect.topLeft),
+        editable.localToGlobal(rect.bottomRight),
+      );
+    }
 
-    final position = tester.widget<Scrollbar>(scrollbar).controller!.position;
-    expect(position.maxScrollExtent, greaterThan(0));
-    final initialOffset = position.pixels;
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        kind: PointerDeviceKind.mouse,
-        position: editable.localToGlobal(editable.size.center(Offset.zero)),
-        scrollDelta: const Offset(0, 48),
-      ),
+    const size = Size(236, 110);
+    await show(size, '5');
+    final normalHeight = caret(0).height;
+    final suffix = tester.getRect(find.text('=5'));
+    expect(tester.getRect(field).overlaps(suffix), isFalse);
+    expect(suffix.center.dy, inInclusiveRange(caret(3).top, caret(3).bottom));
+    expect(suffix.left - caret(3).right, inInclusiveRange(-1.0, 3.0));
+
+    controller.text = '${List.filled(120, '1+').join()}1';
+    await show(size, '121');
+    final end = controller.text.length;
+    final scaledHeight = caret(0).height;
+    expect(scaledHeight, lessThan(normalHeight));
+    expect(caret(end).top, greaterThan(caret(0).bottom));
+    final bounds = tester.getRect(find.byType(CalculationDisplay));
+    final resultBounds = tester.getRect(find.text('=121'));
+    expect(tester.getRect(field).overlaps(resultBounds), isFalse);
+    expect(bounds.contains(caret(0).topLeft), isTrue);
+    expect(bounds.contains(caret(end).bottomRight), isTrue);
+    expect(bounds.contains(resultBounds.topLeft), isTrue);
+    expect(bounds.contains(resultBounds.bottomRight), isTrue);
+    expect(find.byType(Scrollbar), findsNothing);
+    expect(
+      tester.state<EditableTextState>(field).renderEditable.maxScrollExtent,
+      0,
     );
+    await tester.tapAt(caret(37).center);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    final offsetAfterWheel = position.pixels;
-    expect(offsetAfterWheel, greaterThan(initialOffset));
+    expect(controller.selection.extentOffset, 37);
 
-    final thumbPoint = Offset(
-      scrollbarBounds.width - painter.crossAxisMargin - painter.thickness / 2,
-      scrollbarBounds.height / 3,
-    );
+    await show(const Size(470, 225), '121');
+    expect(caret(0).height, greaterThan(scaledHeight));
+    controller.text = '2+3';
+    await show(size, '5');
+    expect(caret(0).height, closeTo(normalHeight, 0.01));
+    await show(const Size(236, 24), '5');
+    expect(caret(0).height, lessThan(normalHeight));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await show(const Size(480, 240), '5');
+    expect(caret(0).height, greaterThan(normalHeight));
     expect(
-      painter.hitTestOnlyThumbInteractive(thumbPoint, PointerDeviceKind.mouse),
-      isTrue,
+      tester.getCenter(find.text('=5')).dy,
+      inInclusiveRange(caret(3).top, caret(3).bottom),
     );
-    await tester.dragFrom(
-      scrollbarBounds.topLeft + thumbPoint,
-      const Offset(0, 20),
-      kind: PointerDeviceKind.mouse,
-    );
-    expect(position.pixels, greaterThan(offsetAfterWheel));
+    await show(const Size(24, 160), '5');
+    final narrow = tester.getRect(find.byType(CalculationDisplay));
+    expect(narrow.contains(tester.getBottomRight(find.text('=5'))), isTrue);
+    expect(caret(0).width, lessThan(1));
+
+    // The formula may wrap at full width. It must never wrap around a result
+    // column and leave only a fragment of the last operand beside the equals.
+    for (final (formula, answer) in [
+      ('100+100', '200'),
+      ('1200×34+56÷8', '40807'),
+    ]) {
+      controller.text = formula;
+      for (final confirmed in [false, true]) {
+        for (var width = 12; width <= 720; width += 9) {
+          final height = [22.0, 48.0, 96.0, 180.0][(width ~/ 9) % 4];
+          await show(
+            Size(width.toDouble(), height),
+            answer,
+            confirmed: confirmed,
+          );
+          final frame = tester
+              .getRect(find.byType(CalculationDisplay))
+              .inflate(0.01);
+          final first = caret(0);
+          final last = caret(formula.length);
+          final label = tester.getRect(find.text('=$answer'));
+          final because =
+              '$formula, width $width, height $height, confirmed $confirmed';
+          expect(
+            frame.contains(first.center) && frame.contains(last.center),
+            isTrue,
+            reason: because,
+          );
+          expect(
+            frame.contains(label.topLeft) && frame.contains(label.bottomRight),
+            isTrue,
+            reason: because,
+          );
+          if (label.top < tester.getBottomRight(field).dy - 0.1) {
+            expect(
+              first.center.dy,
+              closeTo(last.center.dy, 0.1),
+              reason: because,
+            );
+            expect(
+              label.left - last.right,
+              inInclusiveRange(-1.0, 4.0),
+              reason: because,
+            );
+          }
+        }
+      }
+    }
+    expect(tester.takeException(), isNull);
   });
+
+  for (final mode in CalculatorMode.values) {
+    testWidgets(
+      'shows an unknown result for unfinished or invalid input in ${mode.name}',
+      (tester) async {
+        await _start(
+          tester,
+          [],
+          snapshot: CalculatorSnapshot(
+            settings: CalculatorSettings(mode: mode),
+          ),
+        );
+        final suffix = find.text('=??');
+        final field = find.byType(TextField);
+        final equals = mode == CalculatorMode.standard
+            ? _key('=')
+            : _programmerKey('=');
+        expect(suffix, findsNothing);
+        await tester.tap(equals);
+        await tester.pump();
+        expect(suffix, findsNothing);
+        await tester.enterText(field, '100+');
+        await tester.pump();
+        expect(suffix, findsOneWidget);
+        await tester.tap(equals);
+        await tester.pump();
+        expect(suffix, findsOneWidget);
+        await tester.enterText(field, '100+100');
+        await tester.pump();
+        expect(find.text('=200'), findsOneWidget);
+        await tester.enterText(field, '9/0');
+        await tester.pump();
+        expect(suffix, findsOneWidget);
+        await tester.enterText(field, ' ');
+        await tester.pump();
+        expect(suffix, findsNothing);
+      },
+    );
+  }
 
   testWidgets(
     'confirm once, continue from the result, and begin a fresh number',
     (tester) async {
       final saves = <CalculatorSnapshot>[];
       await _start(tester, saves);
-      await _press(tester, ['2', '+', '3', '=', '=']);
+      expect(find.text('=??'), findsNothing);
+      await _press(tester, ['2', '+']);
+      expect(find.text('=??'), findsOneWidget);
+      expect(_display(tester).controller.text, '2+');
+      await _press(tester, ['3', '=', '=']);
+      expect(find.text('=5'), findsOneWidget);
       expect(saves.single.history.single.result, '5');
       await _press(tester, ['×', '4', '=']);
       expect(_display(tester).controller.text, '5×4');
       expect(_display(tester).result, '20');
       await _press(tester, ['9', '÷', '0', '=']);
       expect(_display(tester).controller.text, '9÷0');
+      expect(find.text('=??'), findsOneWidget);
       expect(find.text('不能除以零'), findsOneWidget);
       expect(saves.last.history.map((entry) => entry.result), ['5', '20']);
     },
@@ -620,16 +775,14 @@ void main() {
       await _press(tester, ['1', '4', '=']);
       expect(_display(tester).isResult, isTrue);
       expect(saves.single.history, isEmpty);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CalculationDisplay),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is Text && widget.data == '14',
-          ),
-        ),
-      );
+      final resultBounds = tester.getRect(find.text('=14'));
+      final formulaBounds = tester.getRect(find.byType(EditableText));
+      await tester.tap(find.text('=14'));
       await tester.pump();
       expect(copies, ['14']);
+      expect(find.text('已复制'), findsOneWidget);
+      expect(tester.getRect(find.text('=14')), resultBounds);
+      expect(tester.getRect(find.byType(EditableText)), formulaBounds);
 
       await tester.longPress(_key('='));
       await tester.pump();
@@ -692,9 +845,10 @@ void main() {
     (tester) async {
       final saves = <CalculatorSnapshot>[];
       final copies = _captureClipboard();
+      const operand = '123456789012345678901234567890123456789';
       const copiedEntry = HistoryEntry(
-        expression: '12345678+1',
-        result: '12345679',
+        expression: '$operand+0',
+        result: operand,
       );
       await _start(
         tester,
@@ -710,6 +864,12 @@ void main() {
       );
       await _press(tester, ['1', '+']);
       final historyResult = _historyText(copiedEntry.result);
+      String visibleText(Finder finder) => tester
+          .widget<Text>(finder)
+          .textSpan!
+          .toPlainText(includeSemanticsLabels: false);
+      expect(visibleText(historyResult), endsWith('…'));
+      expect(visibleText(_historyText(copiedEntry.expression)), endsWith('…'));
       final resultBounds = tester.getRect(historyResult);
       final click = await tester.startGesture(
         resultBounds.center,
@@ -722,16 +882,13 @@ void main() {
       expect(copies, [copiedEntry.result]);
       expect(_display(tester).controller.text, '1+');
 
-      final feedback = _historyText('已复制');
+      final feedback = find.text('已复制');
       expect(feedback, findsOneWidget);
+      expect(_historyText('已复制'), findsNothing);
       expect(
-        tester.renderObject<RenderParagraph>(feedback).didExceedMaxLines,
-        isFalse,
+        find.ancestor(of: feedback, matching: find.byType(CalculationDisplay)),
+        findsNothing,
       );
-      final feedbackBounds = tester.getRect(feedback);
-      expect(feedbackBounds.left, resultBounds.left);
-      expect(feedbackBounds.center.dy, closeTo(resultBounds.center.dy, 0.01));
-      expect(feedbackBounds.right, lessThanOrEqualTo(resultBounds.right));
       expect(tester.getRect(historyResult), resultBounds);
       await tester.pump(const Duration(seconds: 1));
       expect(feedback, findsNothing);
@@ -746,6 +903,13 @@ void main() {
       expect(_display(tester).controller.text, '2×4');
       expect(_display(tester).isResult, isTrue);
       expect(saves, isEmpty);
+
+      await tester.longPress(historyResult);
+      await tester.pumpAndSettle();
+      final confirmation = find.text('${copiedEntry.expression} = $operand');
+      expect(visibleText(confirmation), endsWith('…'));
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
 
       await tester.longPress(_historyText('9'));
       await tester.pumpAndSettle();
@@ -1020,6 +1184,15 @@ void main() {
       await _start(tester, saves);
       final pane = find.byType(HistoryPane);
       final initialWidth = tester.getSize(pane).width;
+      final settings = find.descendant(
+        of: pane,
+        matching: find.byType(SettingsButton),
+      );
+      expect(tester.getSize(settings), const Size.square(24));
+      expect(
+        tester.getSize(find.byIcon(Icons.more_horiz)),
+        const Size.square(12),
+      );
       await tester.drag(find.byType(HistoryResizeHandle), const Offset(32, 0));
       await tester.pumpAndSettle();
       final savedWidth = tester.getSize(pane).width;
