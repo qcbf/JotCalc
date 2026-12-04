@@ -15,8 +15,9 @@ Windows x64 ZIP, and SHA-256 checksums to the GitHub Release. The Windows ZIP
 is built for tags containing the Windows runner. For Android releases that users can
 upgrade in place, configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`,
 `ANDROID_KEY_PASSWORD`, and `ANDROID_STORE_PASSWORD` as Actions secrets and
-use the same signing key for each version. The workflow uses its runner's debug
-key when these secrets are empty.
+use the same signing key for each version. The workflow requires all four
+secrets and checks each APK against the release signing certificate before
+publishing.
 
 To retry publication of an existing tag, open the Release workflow in GitHub
 Actions, select **Run workflow** on `main`, and enter the tag.

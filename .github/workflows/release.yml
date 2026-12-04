@@ -75,13 +75,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          if [[ -z "$ANDROID_KEYSTORE_BASE64$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD$ANDROID_STORE_PASSWORD" ]]; then
-            echo "Using Android debug signing."
-            exit 0
-          fi
           if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEY_ALIAS" ||
                 -z "$ANDROID_KEY_PASSWORD" || -z "$ANDROID_STORE_PASSWORD" ]]; then
-            echo "Configure all four Android signing secrets before publishing with a release key."
+            echo "::error::Configure all four Android signing secrets before publishing."
             exit 1
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
@@ -98,14 +94,29 @@ jobs:
       - name: Build Android APKs
         run: flutter build apk --release --split-per-abi --split-debug-info=build/android-symbols
 
-      - name: Package release assets
+      - name: Verify Android signing and package release assets
         shell: bash
+        env:
+          ANDROID_SIGNING_CERT_SHA256: '48ddb1fb7f448b6237b80ac4780ea1ea3020892bba2ec3ed15ed92f9a5a93023'
         run: |
+          build_tools="${ANDROID_HOME:?Android SDK path is required}/build-tools"
+          apksigner="$(find "$build_tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ ! -x "$apksigner" ]]; then
+            echo "::error::Android SDK apksigner was not found."
+            exit 1
+          fi
+
           mkdir -p build/release-assets
           (cd build/web-release && zip -q -9 -r "../release-assets/jotcalc-${RELEASE_TAG}-web.zip" .)
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" \
-              "build/release-assets/jotcalc-${RELEASE_TAG}-${abi}.apk"
+            apk="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            certificates="$("$apksigner" verify --print-certs "$apk")"
+            certificate_sha256="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }' <<< "$certificates")"
+            if [[ "$certificate_sha256" != "$ANDROID_SIGNING_CERT_SHA256" ]]; then
+              echo "::error file=$apk::APK signing certificate does not match the JotCalc release certificate."
+              exit 1
+            fi
+            cp "$apk" "build/release-assets/jotcalc-${RELEASE_TAG}-${abi}.apk"
           done
 
       - name: Upload Web and Android packages
