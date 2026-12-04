@@ -12,29 +12,137 @@ import 'calculator_store.dart';
 import 'compact_ellipsis_text.dart';
 
 const _tabularFigures = [FontFeature.tabularFigures()];
+const _historyActionIconSize = 20.0;
+const _historyActionColor = Color(0xFF828282);
+
+final historyActionButtonStyle = IconButton.styleFrom(
+  foregroundColor: _historyActionColor,
+  disabledForegroundColor: _historyActionColor.withValues(alpha: 0.5),
+  padding: EdgeInsets.zero,
+  iconSize: _historyActionIconSize,
+);
 
 class SettingsButton extends StatelessWidget {
-  const SettingsButton({
-    super.key,
-    required this.onPressed,
-    this.compact = false,
-  });
+  const SettingsButton({super.key, required this.onPressed});
 
   final VoidCallback onPressed;
-  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: AppStrings.of(context).settings,
+    onPressed: onPressed,
+    style: historyActionButtonStyle,
+    icon: const HistoryActionIcon.settings(),
+  );
+}
+
+enum _HistoryActionSymbol { settings, trash, resize }
+
+class HistoryActionIcon extends StatelessWidget {
+  const HistoryActionIcon.settings({super.key})
+    : _symbol = _HistoryActionSymbol.settings;
+
+  const HistoryActionIcon.trash({super.key})
+    : _symbol = _HistoryActionSymbol.trash;
+
+  const HistoryActionIcon.resize({super.key})
+    : _symbol = _HistoryActionSymbol.resize;
+
+  final _HistoryActionSymbol _symbol;
 
   @override
   Widget build(BuildContext context) {
-    final button = IconButton(
-      tooltip: AppStrings.of(context).settings,
-      onPressed: onPressed,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-      padding: EdgeInsets.zero,
-      iconSize: 12,
-      icon: const Icon(Icons.more_horiz),
+    final iconTheme = IconTheme.of(context);
+    return CustomPaint(
+      size: Size.square(iconTheme.size ?? _historyActionIconSize),
+      painter: _HistoryActionPainter(
+        _symbol,
+        iconTheme.color ?? _historyActionColor,
+      ),
     );
-    return compact ? SizedBox.square(dimension: 24, child: button) : button;
   }
+}
+
+class _HistoryActionPainter extends CustomPainter {
+  const _HistoryActionPainter(this.symbol, this.color);
+
+  static const _toothCount = 6;
+  static const _toothAngle = 2 * math.pi / _toothCount;
+  static const _toothProfile = [
+    (angleFraction: -0.29, radius: 6.0),
+    (angleFraction: -0.15, radius: 7.8),
+    (angleFraction: 0.15, radius: 7.8),
+    (angleFraction: 0.29, radius: 6.0),
+  ];
+  static final _settingsOutline = Path()
+    ..addPolygon([
+      for (var tooth = 0; tooth < _toothCount; tooth++)
+        for (final point in _toothProfile)
+          Offset.fromDirection(
+            (tooth + point.angleFraction) * _toothAngle - math.pi / 2,
+            point.radius,
+          ),
+    ], true)
+    ..addOval(Rect.fromCircle(center: Offset.zero, radius: 2.65));
+
+  static final _trashOutline = Path()
+    ..moveTo(-5.5, -4.2)
+    ..lineTo(5.5, -4.2)
+    ..moveTo(-2.1, -4.2)
+    ..lineTo(-2.1, -5.8)
+    ..quadraticBezierTo(-2.1, -6.6, -1.3, -6.6)
+    ..lineTo(1.3, -6.6)
+    ..quadraticBezierTo(2.1, -6.6, 2.1, -5.8)
+    ..lineTo(2.1, -4.2)
+    ..moveTo(-4.4, -4.2)
+    ..lineTo(-3.8, 5.2)
+    ..quadraticBezierTo(-3.7, 6.5, -2.4, 6.5)
+    ..lineTo(2.4, 6.5)
+    ..quadraticBezierTo(3.7, 6.5, 3.8, 5.2)
+    ..lineTo(4.4, -4.2);
+
+  static final _resizeOutline = _buildResizeOutline();
+
+  static Path _buildResizeOutline() {
+    final path = Path();
+    for (final x in const [-2.05, 2.05]) {
+      for (final y in const [-4.5, 0.0, 4.5]) {
+        path
+          ..moveTo(x, y - 0.4)
+          ..lineTo(x, y + 0.4);
+      }
+    }
+    return path;
+  }
+
+  final _HistoryActionSymbol symbol;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = switch (symbol) {
+      _HistoryActionSymbol.settings => _settingsOutline,
+      _HistoryActionSymbol.trash => _trashOutline,
+      _HistoryActionSymbol.resize => _resizeOutline,
+    };
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.shortestSide / _historyActionIconSize);
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.2,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HistoryActionPainter oldDelegate) =>
+      oldDelegate.symbol != symbol || oldDelegate.color != color;
 }
 
 class HistoryResizeHandle extends StatelessWidget {
@@ -56,7 +164,6 @@ class HistoryResizeHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
     return Semantics(
       label: strings.historyWidth((fraction * 100).round()),
       onIncrease: onWiden,
@@ -71,13 +178,13 @@ class HistoryResizeHandle extends StatelessWidget {
             onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
             onHorizontalDragEnd: (_) => onDragDone(),
             onHorizontalDragCancel: onDragDone,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Icon(
-                Icons.drag_indicator_rounded,
-                color: colors.onSurfaceVariant,
-                size: 22,
+            child: const Center(
+              child: IconTheme(
+                data: IconThemeData(
+                  color: _historyActionColor,
+                  size: _historyActionIconSize,
+                ),
+                child: HistoryActionIcon.resize(),
               ),
             ),
           ),

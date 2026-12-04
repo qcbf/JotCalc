@@ -309,9 +309,10 @@ void main() {
     'fits and copies a full 64-bit binary preview above the radix bar',
     (tester) async {
       final copies = _captureClipboard();
+      final saves = <CalculatorSnapshot>[];
       await _start(
         tester,
-        [],
+        saves,
         snapshot: const CalculatorSnapshot(
           settings: CalculatorSettings(mode: CalculatorMode.programmer),
         ),
@@ -323,6 +324,7 @@ void main() {
       await tester.enterText(find.byType(TextField), bits);
       await tester.pump();
       final suffix = find.text('=$bits');
+      final previewSize = tester.widget<Text>(suffix).style!.fontSize!;
       final paragraph = tester.renderObject<RenderParagraph>(suffix);
       final lastDigit = paragraph
           .getBoxesForSelection(
@@ -343,7 +345,12 @@ void main() {
       await tester.pump();
       expect(copies, [bits]);
       expect(_display(tester).controller.text, bits);
-      expect(_display(tester).isResult, isFalse);
+      expect(_display(tester).isResult, isTrue);
+      expect(
+        tester.widget<Text>(suffix).style!.fontSize,
+        greaterThan(previewSize),
+      );
+      expect(saves, isEmpty);
     },
   );
 
@@ -537,12 +544,19 @@ void main() {
     'confirm once, continue from the result, and begin a fresh number',
     (tester) async {
       final saves = <CalculatorSnapshot>[];
+      final copies = _captureClipboard();
       await _start(tester, saves);
       expect(find.text('=??'), findsNothing);
       await _press(tester, ['2', '+']);
       expect(find.text('=??'), findsOneWidget);
       expect(_display(tester).controller.text, '2+');
-      await _press(tester, ['3', '=', '=']);
+      await _press(tester, ['3']);
+      await tester.tap(find.text('=5'));
+      await tester.pump();
+      expect(copies, ['5']);
+      expect(_display(tester).isResult, isTrue);
+      expect(saves, isEmpty);
+      await _press(tester, ['=', '=']);
       expect(find.text('=5'), findsOneWidget);
       expect(saves.single.history.single.result, '5');
       await _press(tester, ['×', '4', '=']);
@@ -772,16 +786,25 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
 
-      await _press(tester, ['1', '4', '=']);
-      expect(_display(tester).isResult, isTrue);
-      expect(saves.single.history, isEmpty);
-      final resultBounds = tester.getRect(find.text('=14'));
-      final formulaBounds = tester.getRect(find.byType(EditableText));
-      await tester.tap(find.text('=14'));
+      await _press(tester, ['1', '4']);
+      final result = find.text('=14');
+      final formula = find.byType(TextField);
+      final previewSize = tester.widget<Text>(result).style!.fontSize;
+      final editingSize = tester.widget<TextField>(formula).style!.fontSize;
+      await tester.tap(result);
       await tester.pump();
       expect(copies, ['14']);
+      expect(_display(tester).isResult, isTrue);
+      expect(tester.widget<Text>(result).style!.fontSize, editingSize);
+      expect(tester.widget<TextField>(formula).style!.fontSize, previewSize);
+      expect(saves.single.history, isEmpty);
+      final resultBounds = tester.getRect(result);
+      final formulaBounds = tester.getRect(find.byType(EditableText));
+      await tester.tap(result);
+      await tester.pump();
+      expect(copies, ['14', '14']);
       expect(find.text('已复制'), findsOneWidget);
-      expect(tester.getRect(find.text('=14')), resultBounds);
+      expect(tester.getRect(result), resultBounds);
       expect(tester.getRect(find.byType(EditableText)), formulaBounds);
 
       await tester.longPress(_key('='));
@@ -1188,12 +1211,28 @@ void main() {
         of: pane,
         matching: find.byType(SettingsButton),
       );
-      expect(tester.getSize(settings), const Size.square(24));
-      expect(
-        tester.getSize(find.byIcon(Icons.more_horiz)),
-        const Size.square(12),
-      );
-      await tester.drag(find.byType(HistoryResizeHandle), const Offset(32, 0));
+      final clearHistory = find.byTooltip('清空历史记录');
+      final resizeHandle = find.byType(HistoryResizeHandle);
+      Finder actionIcon(Finder action) =>
+          find.descendant(of: action, matching: find.byType(HistoryActionIcon));
+
+      final settingsIcon = actionIcon(settings);
+      final trashIcon = actionIcon(clearHistory);
+      final resizeIcon = actionIcon(resizeHandle);
+      void expectMatchingActionSizes() {
+        expect(tester.getSize(settings), tester.getSize(clearHistory));
+        expect(tester.getSize(settings), tester.getSize(resizeHandle));
+      }
+
+      Color iconColor(Finder finder) =>
+          IconTheme.of(tester.element(finder)).color!;
+
+      final disabledTrashColor = iconColor(trashIcon);
+      expectMatchingActionSizes();
+      for (final icon in [settingsIcon, trashIcon, resizeIcon]) {
+        expect(tester.getSize(icon), const Size.square(20));
+      }
+      await tester.drag(resizeHandle, const Offset(32, 0));
       await tester.pumpAndSettle();
       final savedWidth = tester.getSize(pane).width;
       expect(savedWidth, greaterThan(initialWidth));
@@ -1206,9 +1245,18 @@ void main() {
 
       tester.view.physicalSize = const Size(320, 440);
       await tester.pumpAndSettle();
+      expectMatchingActionSizes();
       expect(tester.getSize(_key('1')).width, greaterThanOrEqualTo(48));
       expect(tester.getSize(_key('1')).height, greaterThanOrEqualTo(44));
       await _press(tester, ['7', '=']);
+      await tester.pumpAndSettle();
+      final enabledTrashColor = iconColor(trashIcon);
+      expect(enabledTrashColor, iconColor(settingsIcon));
+      expect(enabledTrashColor, iconColor(resizeIcon));
+      expect(enabledTrashColor.r, enabledTrashColor.g);
+      expect(enabledTrashColor.g, enabledTrashColor.b);
+      expect(disabledTrashColor.a, lessThan(enabledTrashColor.a));
+
       tester.view.physicalSize = const Size(844, 390);
       await tester.pumpAndSettle();
       expect(tester.getSize(pane).width, closeTo(211, 0.01));

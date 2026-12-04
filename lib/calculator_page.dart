@@ -391,19 +391,23 @@ class _CalculatorPageState extends State<CalculatorPage> {
       return;
     }
 
-    _display.value = (
-      result: value,
-      issue: null,
-      phase: _DisplayPhase.confirmed,
-    );
+    _showConfirmedResult(value);
     final record =
         !_recordedCurrentResult &&
         (addToHistory || !_settings.saveHistoryOnLongPress);
-    _editorFocus.unfocus();
     if (record) {
       _recordedCurrentResult = true;
       _addHistory(HistoryEntry(expression: _editor.text, result: value));
     }
+  }
+
+  void _showConfirmedResult(String result) {
+    _display.value = (
+      result: result,
+      issue: null,
+      phase: _DisplayPhase.confirmed,
+    );
+    _editorFocus.unfocus();
   }
 
   void _confirmProgrammer({bool addToHistory = false}) {
@@ -532,6 +536,17 @@ class _CalculatorPageState extends State<CalculatorPage> {
       }
     });
     if (_settings.persistHistory) await _save();
+  }
+
+  void _copyCurrentResult() {
+    final result = _isProgrammer ? _programmer.result : _display.value.result;
+    if (result == null) return;
+    if (_isProgrammer) {
+      _programmer.confirm(record: false);
+    } else {
+      _showConfirmedResult(result);
+    }
+    unawaited(_copyValue(result));
   }
 
   Future<void> _copyValue(String value) async {
@@ -708,7 +723,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
             result: result,
             issue: display.issue,
             showError: display.phase == _DisplayPhase.error,
-            onCopy: result == null ? null : () => _copyValue(result),
+            onCopy: _copyCurrentResult,
           );
         },
       ),
@@ -725,10 +740,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final clearHistoryButton = IconButton(
       tooltip: strings.clearHistory,
       onPressed: entries.isEmpty ? null : _clearHistory,
-      color: colors.onSurfaceVariant,
-      padding: EdgeInsets.zero,
-      iconSize: 20,
-      icon: const Icon(Icons.delete_outline_rounded),
+      style: historyActionButtonStyle,
+      icon: const HistoryActionIcon.trash(),
     );
     return ColoredBox(
       color: colors.surface,
@@ -765,10 +778,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
                 IconButton(
                   tooltip: strings.history,
                   onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                  icon: Icon(
-                    Icons.history_rounded,
-                    color: colors.onSurfaceVariant,
-                  ),
+                  style: historyActionButtonStyle,
+                  icon: const Icon(Icons.history_rounded),
                 ),
             ];
             return Scaffold(
@@ -818,13 +829,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              SettingsButton(
-                                onPressed: _openSettings,
-                                compact: true,
-                              ),
-                              Flexible(child: clearHistoryButton),
-                              Flexible(
-                                child: HistoryResizeHandle(
+                              for (final action in [
+                                SettingsButton(onPressed: _openSettings),
+                                clearHistoryButton,
+                                HistoryResizeHandle(
                                   fraction: historyWidth / width,
                                   onDrag: resize,
                                   onDragDone: _finishResizing,
@@ -837,7 +845,13 @@ class _CalculatorPageState extends State<CalculatorPage> {
                                     _finishResizing();
                                   },
                                 ),
-                              ),
+                              ])
+                                Flexible(
+                                  child: SizedBox.square(
+                                    dimension: 48,
+                                    child: action,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -859,7 +873,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
                                   ? ProgrammerPanel(
                                       input: _programmer,
                                       onEquals: _confirmProgrammer,
-                                      onCopy: _copyValue,
+                                      onCopy: _copyCurrentResult,
                                       onHoldEquals:
                                           _settings.saveHistoryOnLongPress
                                           ? () => _confirmProgrammer(

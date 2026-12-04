@@ -21,7 +21,7 @@ class ProgrammerPanel extends StatelessWidget {
   final ProgrammerInput input;
   final VoidCallback onEquals;
   final VoidCallback? onHoldEquals;
-  final ValueChanged<String> onCopy;
+  final VoidCallback onCopy;
   final List<Widget> leadingActions;
 
   @override
@@ -78,7 +78,7 @@ class ProgrammerPanel extends StatelessWidget {
                         result: result,
                         issue: input.issue,
                         showError: input.showError,
-                        onCopy: result == null ? null : () => onCopy(result),
+                        onCopy: onCopy,
                         footer: SizedBox(
                           height: radixHeight,
                           child: _RadixSelector(input: input),
