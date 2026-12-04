@@ -111,7 +111,8 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             apk="build/app/outputs/flutter-apk/app-${abi}-release.apk"
             certificates="$("$apksigner" verify --print-certs "$apk")"
-            certificate_sha256="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }' <<< "$certificates")"
+            # Newer apksigner versions label certificates separately by signature scheme.
+            certificate_sha256="$(awk '/^(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?:) certificate SHA-256 digest:/ { print tolower($NF) }' <<< "$certificates" | sort -u)"
             if [[ "$certificate_sha256" != "$ANDROID_SIGNING_CERT_SHA256" ]]; then
               echo "::error file=$apk::APK signing certificate does not match the JotCalc release certificate."
               exit 1
