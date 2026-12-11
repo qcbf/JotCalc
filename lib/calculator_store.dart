@@ -17,9 +17,11 @@ class CalculatorSettings {
     this.persistHistory = true,
     this.showHistory = true,
     this.saveHistoryOnLongPress = false,
-    this.portraitHistoryFraction = 0.36,
+    this.portraitHistoryFraction = _defaultPortraitHistoryFraction,
     this.landscapeHistoryFraction = 0.25,
   });
+
+  static const _defaultPortraitHistoryFraction = 0.30;
 
   factory CalculatorSettings.fromJson(Map<String, dynamic> json) {
     return CalculatorSettings(
@@ -37,7 +39,7 @@ class CalculatorSettings {
       saveHistoryOnLongPress: json['saveHistoryOnLongPress'] == true,
       portraitHistoryFraction: _readFraction(
         json['portraitHistoryFraction'],
-        0.36,
+        _defaultPortraitHistoryFraction,
       ),
       landscapeHistoryFraction: _readFraction(
         json['landscapeHistoryFraction'],

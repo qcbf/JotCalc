@@ -206,6 +206,8 @@ class HistoryPane extends StatelessWidget {
     this.showDivider = false,
   });
 
+  static const minimumInlineWidth = 3 * _historyActionIconSize;
+
   final Widget header;
   final List<HistoryEntry> entries;
   final ScrollController controller;
@@ -512,16 +514,19 @@ class CalculationDisplay extends StatelessWidget {
     required this.focusNode,
     required this.onEdit,
     required this.isResult,
-    required this.largeFontSize,
-    required this.smallFontSize,
+    this.largeFontSize = 38,
+    this.smallFontSize = 16,
     this.allowAdvancedInput = false,
     this.inputFormatter,
     this.result,
     this.issue,
     this.showError = false,
     this.onCopy,
+    this.header,
     this.footer,
   });
+
+  static const compactHeight = 64.0;
 
   static final _expressionFormatter = _formatter(RegExp(r'^[0-9.+−×÷% ]*$'));
   static final _advancedExpressionFormatter = _formatter(
@@ -548,6 +553,7 @@ class CalculationDisplay extends StatelessWidget {
   final CalculationIssue? issue;
   final bool showError;
   final VoidCallback? onCopy;
+  final Widget? header;
   final Widget? footer;
 
   Widget _buildEquation(BuildContext context) {
@@ -753,29 +759,42 @@ class CalculationDisplay extends StatelessWidget {
     );
     final borderRadius = BorderRadius.circular(12);
     return DecoratedBox(
-      position: footer == null
-          ? DecorationPosition.background
-          : DecorationPosition.foreground,
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         border: Border.all(
           color: error == null ? colors.outlineVariant : colors.error,
         ),
         borderRadius: borderRadius,
       ),
-      child: footer == null
-          ? body
-          : ClipRRect(
-              borderRadius: borderRadius,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: body),
-                  footer!,
-                ],
-              ),
-            ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?header,
+            Expanded(child: body),
+            ?footer,
+          ],
+        ),
+      ),
     );
   }
+}
+
+// Scale the equation in units of key rows. In shorter windows, let the keys
+// reach their touch height first while keeping room to edit a wrapped equation.
+double calculatorDisplayHeight(
+  double availableHeight, {
+  required int keyRows,
+  required double gap,
+}) {
+  const displayRows = 2.5;
+  final preferred = availableHeight * displayRows / (keyRows + displayRows);
+  final touchKeypad = keyRows * kMinInteractiveDimension + (keyRows - 1) * gap;
+  return math.min(
+    preferred,
+    math.max(CalculationDisplay.compactHeight, availableHeight - touchKeypad),
+  );
 }
 
 class CalculatorKeypad extends StatelessWidget {
@@ -793,6 +812,8 @@ class CalculatorKeypad extends StatelessWidget {
     ['1', '2', '3', '+'],
     ['00', '0', '.', '='],
   ];
+
+  static int get rowCount => _keys.length;
 
   final double gap;
   final ValueChanged<String> onKey;
@@ -906,7 +927,7 @@ class CalculatorKeyButton extends StatelessWidget {
                     ? Icon(
                         Icons.backspace_outlined,
                         color: foreground,
-                        size: 21,
+                        size: 22,
                       )
                     : Text(
                         symbol,
@@ -915,16 +936,16 @@ class CalculatorKeyButton extends StatelessWidget {
                               ? foreground
                               : foreground.withValues(alpha: 0.32),
                           fontSize: switch (symbol) {
-                            'C' when kind == CalculatorKeyRole.edit => 18,
+                            'C' when kind == CalculatorKeyRole.edit => 20,
                             'AC' ||
                             'AND' ||
                             'OR' ||
                             'XOR' ||
                             'NOT' ||
                             'MOD' => 16,
-                            '00' || '%' => 20,
-                            '=' => 24,
-                            _ => 22,
+                            '00' || '%' => 22,
+                            '=' => 26,
+                            _ => 24,
                           },
                           fontWeight:
                               kind == CalculatorKeyRole.equals ||

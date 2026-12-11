@@ -985,7 +985,7 @@ void main() {
     await _start(
       tester,
       saves,
-      size: const Size(300, 590),
+      size: const Size(260, 590),
       snapshot: const CalculatorSnapshot(
         history: [HistoryEntry(expression: '12+3', result: '15')],
       ),
@@ -1200,6 +1200,108 @@ void main() {
     expect(saves.last.settings.themeMode, ThemeMode.light);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
+  for (final mode in CalculatorMode.values) {
+    testWidgets('sizes the ${mode.name} keypad continuously', (tester) async {
+      const insets = FakeViewPadding(top: 24, bottom: 24);
+      tester.view.padding = insets;
+      tester.view.viewPadding = insets;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await _start(
+        tester,
+        [],
+        snapshot: CalculatorSnapshot(settings: CalculatorSettings(mode: mode)),
+      );
+      final key = mode == CalculatorMode.standard ? _key : _programmerKey;
+      final first = key(mode == CalculatorMode.standard ? 'C' : 'A');
+      final last = key('=');
+      final display = find.byType(CalculationDisplay);
+      double keypadHeight() =>
+          tester.getBottomLeft(last).dy - tester.getTopLeft(first).dy;
+      Future<void> resize(Size size) async {
+        tester.view.physicalSize = size;
+        await tester.pump();
+      }
+
+      final phoneHeight = keypadHeight();
+      expect(phoneHeight, greaterThan(tester.getSize(display).height * 1.9));
+      expect(
+        tester.getSize(key('1')).width,
+        greaterThanOrEqualTo(mode == CalculatorMode.standard ? 48 : 44),
+      );
+      expect(
+        tester.getSize(key('1')).height,
+        greaterThan(mode == CalculatorMode.standard ? 90 : 75),
+      );
+      expect(last.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(last).dy, lessThanOrEqualTo(844 - 24));
+      await resize(const Size(390, 744));
+      expect(phoneHeight - keypadHeight(), greaterThan(60));
+
+      // Cross the former height, width, and orientation breakpoints.
+      for (final (before, after) in [
+        (const Size(390, 647), const Size(390, 649)),
+        (const Size(960, 543), const Size(960, 545)),
+        (const Size(359, 648), const Size(361, 648)),
+        (const Size(600, 647), const Size(600, 649)),
+      ]) {
+        await resize(before);
+        final oldKeypad = keypadHeight();
+        final oldDisplay = tester.getRect(display);
+        await resize(after);
+        final newDisplay = tester.getRect(display);
+        expect(keypadHeight(), closeTo(oldKeypad, 2.1));
+        expect(newDisplay.height, closeTo(oldDisplay.height, 2.1));
+        expect(newDisplay.left, closeTo(oldDisplay.left, 2.1));
+      }
+
+      final drawerWidth = mode == CalculatorMode.standard ? 277.0 : 368.0;
+      await resize(Size(drawerWidth, 648));
+      expect(find.byTooltip('历史记录'), findsOneWidget);
+      final drawerHeight = keypadHeight();
+      final drawerDisplay = tester.getSize(display).height;
+      await resize(Size(drawerWidth + 2, 648));
+      expect(find.byType(HistoryPane), findsOneWidget);
+      expect(keypadHeight(), closeTo(drawerHeight, 1));
+      expect(tester.getSize(display).height, closeTo(drawerDisplay, 1));
+      expect(tester.takeException(), isNull);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  }
+
+  testWidgets('a near-square sidebar follows the drag to its minimum', (
+    tester,
+  ) async {
+    final saves = <CalculatorSnapshot>[];
+    const size = Size(600, 600);
+    await _start(
+      tester,
+      saves,
+      size: size,
+      snapshot: const CalculatorSnapshot(
+        settings: CalculatorSettings(
+          portraitHistoryFraction: 0.7,
+          landscapeHistoryFraction: 0.18,
+        ),
+      ),
+    );
+    final pane = find.byType(HistoryPane);
+    final drag = await tester.startGesture(
+      tester.getCenter(find.byType(HistoryResizeHandle)),
+    );
+    await drag.moveBy(const Offset(24, 0));
+    await tester.pump();
+    final width = tester.getSize(pane).width;
+    await drag.moveBy(const Offset(-12, 0));
+    await tester.pump();
+    expect(tester.getSize(pane).width, closeTo(width - 12, 0.01));
+    await drag.moveBy(const Offset(-500, 0));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(pane).width, HistoryPane.minimumInlineWidth);
+    await _start(tester, saves, size: size, snapshot: saves.single);
+    expect(tester.getSize(pane).width, HistoryPane.minimumInlineWidth);
+  });
+
   testWidgets(
     'drag persists the portrait ratio and the narrow keypad remains usable',
     (tester) async {
@@ -1265,6 +1367,23 @@ void main() {
 
       await _start(tester, saves, snapshot: saved);
       expect(tester.getSize(pane).width, closeTo(savedWidth, 0.01));
+      await tester.drag(resizeHandle, const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      final minimum = tester.getSize(settingsIcon).width * 3;
+      expect(tester.getSize(pane).width, closeTo(minimum, 0.01));
+      expectMatchingActionSizes();
+      final buttons = [
+        settings,
+        clearHistory,
+        resizeHandle,
+      ].map(tester.getRect).toList();
+      expect(buttons[0].right, lessThanOrEqualTo(buttons[1].left));
+      expect(buttons[1].right, lessThanOrEqualTo(buttons[2].left));
+      await _start(tester, saves, snapshot: saves.last);
+      expect(tester.getSize(pane).width, closeTo(minimum, 0.01));
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(find.text('计算模式'), findsOneWidget);
     },
   );
 }

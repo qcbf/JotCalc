@@ -12,6 +12,7 @@ class ProgrammerPanel extends StatelessWidget {
   const ProgrammerPanel({
     super.key,
     required this.input,
+    required this.gap,
     required this.onEquals,
     required this.onCopy,
     this.onHoldEquals,
@@ -19,6 +20,7 @@ class ProgrammerPanel extends StatelessWidget {
   });
 
   final ProgrammerInput input;
+  final double gap;
   final VoidCallback onEquals;
   final VoidCallback? onHoldEquals;
   final VoidCallback onCopy;
@@ -30,19 +32,18 @@ class ProgrammerPanel extends StatelessWidget {
     builder: (context, _) => LayoutBuilder(
       builder: (context, bounds) {
         final wide = bounds.maxWidth >= 540;
-        final compact = bounds.maxHeight < 480;
-        final gap = compact ? 4.0 : 8.0;
-        final toolbarHeight = compact ? 40.0 : 44.0;
-        final radixHeight = compact ? 32.0 : 36.0;
-        final displayAndKeypadHeight =
-            bounds.maxHeight - toolbarHeight - radixHeight - 2 * gap;
-        final displayHeight = math.max(
-          compact ? 68.0 : (wide ? 120.0 : 100.0),
-          displayAndKeypadHeight - 400,
+        final toolbarHeight = 36 + gap;
+        final radixHeight = 28 + gap;
+        final rows = _ProgrammerKeypad._rows.length;
+        // The scroll view takes over once six usable rows no longer fit.
+        final availableHeight = math.max(
+          bounds.maxHeight - toolbarHeight - radixHeight - 2 * gap,
+          CalculationDisplay.compactHeight + rows * 28 + (rows - 1) * gap,
         );
-        final keypadHeight = math.max(
-          6 * (compact ? 27.0 : 36.0) + 5 * gap,
-          displayAndKeypadHeight - displayHeight,
+        final displayHeight = calculatorDisplayHeight(
+          availableHeight,
+          keyRows: rows,
+          gap: gap,
         );
         final result = input.result;
 
@@ -73,8 +74,6 @@ class ProgrammerPanel extends StatelessWidget {
                         onEdit: input.edit,
                         inputFormatter: ProgrammerInput.formatter,
                         isResult: input.confirmed,
-                        largeFontSize: compact ? 28 : 38,
-                        smallFontSize: compact ? 13 : 16,
                         result: result,
                         issue: input.issue,
                         showError: input.showError,
@@ -89,7 +88,7 @@ class ProgrammerPanel extends StatelessWidget {
                       _BitPanel(input: input)
                     else
                       SizedBox(
-                        height: keypadHeight,
+                        height: availableHeight - displayHeight,
                         child: _ProgrammerKeypad(
                           input: input,
                           gap: gap,

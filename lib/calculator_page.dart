@@ -40,7 +40,6 @@ class CalculatorPage extends StatefulWidget {
 }
 
 class _CalculatorPageState extends State<CalculatorPage> {
-  static const _minimumHistoryWidth = 96.0;
   static const _binaryOperators = '+−×÷';
   static final _trailingOperators = RegExp(r'[+−×÷]+\s*$');
   static final _trailingNumber = RegExp(r'[0-9.]+$');
@@ -593,27 +592,51 @@ class _CalculatorPageState extends State<CalculatorPage> {
     _save();
   }
 
-  double _historyWidth(double totalWidth, double maxWidth, bool landscape) {
-    final fraction = landscape
-        ? _settings.landscapeHistoryFraction
-        : _settings.portraitHistoryFraction;
-    return (totalWidth * fraction).clamp(_minimumHistoryWidth, maxWidth);
+  double _historyWidth(
+    double totalWidth,
+    double maxWidth,
+    double landscapeWeight,
+  ) {
+    final portrait = _settings.portraitHistoryFraction;
+    final landscape = _settings.landscapeHistoryFraction;
+    final fraction = portrait + (landscape - portrait) * landscapeWeight;
+    return (totalWidth * fraction).clamp(
+      HistoryPane.minimumInlineWidth,
+      maxWidth,
+    );
   }
 
   void _resizeHistory(
     double delta,
     double totalWidth,
     double maxWidth,
-    bool landscape,
+    double landscapeWeight,
   ) {
-    final current = _historyWidth(totalWidth, maxWidth, landscape);
-    final next = (current + delta).clamp(_minimumHistoryWidth, maxWidth);
+    final current = _historyWidth(totalWidth, maxWidth, landscapeWeight);
+    final next = (current + delta).clamp(
+      HistoryPane.minimumInlineWidth,
+      maxWidth,
+    );
     if (next == current) return;
     final fraction = next / totalWidth;
+    // Invert the blend so the handle tracks the pointer near a square window.
+    // Preserve the other orientation's preference whenever it can supply the
+    // requested width together with a valid fraction for this orientation.
+    final landscape = landscapeWeight >= 0.5;
+    final weight = landscape ? landscapeWeight : 1 - landscapeWeight;
+    final other = landscape
+        ? _settings.portraitHistoryFraction
+        : _settings.landscapeHistoryFraction;
+    final requested = (fraction - other * (1 - weight)) / weight;
+    final active = requested.clamp(0.0, 1.0);
+    final secondary = active == requested || weight == 1
+        ? other
+        : ((fraction - active * weight) / (1 - weight)).clamp(0.0, 1.0);
     setState(() {
-      _settings = landscape
-          ? _settings.copyWith(landscapeHistoryFraction: fraction)
-          : _settings.copyWith(portraitHistoryFraction: fraction);
+      _settings = _settings.copyWith(
+        portraitHistoryFraction: landscape ? secondary : active,
+        landscapeHistoryFraction: landscape ? active : secondary,
+      );
       _resizedHistory = true;
     });
   }
@@ -703,14 +726,12 @@ class _CalculatorPageState extends State<CalculatorPage> {
     showDivider: !inDrawer,
   );
 
-  Widget _buildDisplay({
-    required double largeFontSize,
-    required double smallFontSize,
-  }) {
+  Widget _buildDisplay(Widget? header) {
     return RepaintBoundary(
       child: ValueListenableBuilder<_DisplayState>(
         valueListenable: _display,
-        builder: (context, display, _) {
+        child: header,
+        builder: (context, display, header) {
           final result = display.result;
           return CalculationDisplay(
             controller: _editor,
@@ -718,17 +739,56 @@ class _CalculatorPageState extends State<CalculatorPage> {
             onEdit: _editExpression,
             isResult: display.phase == _DisplayPhase.confirmed,
             allowAdvancedInput: _allowAdvancedInput,
-            largeFontSize: largeFontSize,
-            smallFontSize: smallFontSize,
             result: result,
             issue: display.issue,
             showError: display.phase == _DisplayPhase.error,
             onCopy: _copyCurrentResult,
+            header: header,
           );
         },
       ),
     );
   }
+
+  Widget _standardPanel(double gap, List<Widget> leadingActions) =>
+      LayoutBuilder(
+        builder: (context, bounds) {
+          final availableHeight = math.max(0.0, bounds.maxHeight - gap);
+          final displayHeight = calculatorDisplayHeight(
+            availableHeight,
+            keyRows: CalculatorKeypad.rowCount,
+            gap: gap,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [
+              SizedBox(
+                height: displayHeight,
+                child: _buildDisplay(
+                  leadingActions.isEmpty
+                      ? null
+                      : ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: displayHeight / 2,
+                          ),
+                          child: Row(children: leadingActions),
+                        ),
+                ),
+              ),
+              Expanded(
+                child: CalculatorKeypad(
+                  gap: gap,
+                  onKey: _onKey,
+                  onHoldEquals: _settings.saveHistoryOnLongPress
+                      ? () => _confirm(addToHistory: true)
+                      : null,
+                ),
+              ),
+            ],
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -749,31 +809,28 @@ class _CalculatorPageState extends State<CalculatorPage> {
         child: LayoutBuilder(
           builder: (context, bounds) {
             final width = bounds.maxWidth;
-            final height = bounds.maxHeight;
-            final landscape = width > height;
-            final compact = width < 360 || height < 360;
-            final padding = compact ? 6.0 : 8.0;
-            final gap = compact ? 3.0 : 6.0;
+            // Blend the saved widths as the window passes through square.
+            final landscapeWeight =
+                (0.5 + (bounds.biggest.aspectRatio - 1) / 0.4).clamp(0.0, 1.0);
+            final gap = (bounds.biggest.shortestSide / 64).clamp(4.0, 8.0);
+            final padding = gap + 2;
             final minKeypadWidth = _isProgrammer
-                ? 6 * 38 + 5 * (height < 496 ? 4 : 8)
-                : 4 * 48 + 3 * gap;
+                ? 6 * 44 + 5 * gap
+                : 4 * kMinInteractiveDimension + 3 * gap;
             final maxHistoryWidth = width - minKeypadWidth - 2 * padding;
             final inlineHistory =
                 _settings.showHistory &&
-                maxHistoryWidth >= _minimumHistoryWidth;
+                maxHistoryWidth >= HistoryPane.minimumInlineWidth;
             final drawerHistory = _settings.showHistory && !inlineHistory;
             final historyWidth = inlineHistory
-                ? _historyWidth(width, maxHistoryWidth, landscape)
+                ? _historyWidth(width, maxHistoryWidth, landscapeWeight)
                 : 0.0;
-            final preferredKeypadHeight = landscape
-                ? 272.0
-                : (height < 600 ? 246.0 : 372.0);
 
             void resize(double delta) =>
-                _resizeHistory(delta, width, maxHistoryWidth, landscape);
+                _resizeHistory(delta, width, maxHistoryWidth, landscapeWeight);
 
             final leadingActions = [
-              SettingsButton(onPressed: _openSettings),
+              if (!inlineHistory) SettingsButton(onPressed: _openSettings),
               if (drawerHistory)
                 IconButton(
                   tooltip: strings.history,
@@ -857,85 +914,21 @@ class _CalculatorPageState extends State<CalculatorPage> {
                         ),
                       ),
                     Expanded(
-                      child: Column(
-                        children: [
-                          if (!inlineHistory && !_isProgrammer)
-                            Row(children: leadingActions),
-                          Expanded(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                padding,
-                                inlineHistory || _isProgrammer ? padding : 0,
-                                padding,
-                                padding,
-                              ),
-                              child: _isProgrammer
-                                  ? ProgrammerPanel(
-                                      input: _programmer,
-                                      onEquals: _confirmProgrammer,
-                                      onCopy: _copyCurrentResult,
-                                      onHoldEquals:
-                                          _settings.saveHistoryOnLongPress
-                                          ? () => _confirmProgrammer(
-                                              addToHistory: true,
-                                            )
-                                          : null,
-                                      leadingActions: inlineHistory
-                                          ? const []
-                                          : leadingActions,
-                                    )
-                                  : LayoutBuilder(
-                                      builder: (context, desk) {
-                                        final panelMin = math.min(
-                                          86.0,
-                                          desk.maxHeight * 0.35,
-                                        );
-                                        final panelGap = compact ? 4.0 : 6.0;
-                                        final keypadHeight = math.max(
-                                          0.0,
-                                          math.min(
-                                            preferredKeypadHeight,
-                                            desk.maxHeight -
-                                                panelMin -
-                                                panelGap,
-                                          ),
-                                        );
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          spacing: panelGap,
-                                          children: [
-                                            Expanded(
-                                              child: _buildDisplay(
-                                                largeFontSize: compact
-                                                    ? 28
-                                                    : (landscape ? 34 : 40),
-                                                smallFontSize: compact
-                                                    ? 13
-                                                    : (landscape ? 14 : 16),
-                                              ),
-                                            ),
-                                            SizedBox(
-                                              height: keypadHeight,
-                                              child: CalculatorKeypad(
-                                                gap: gap,
-                                                onKey: _onKey,
-                                                onHoldEquals:
-                                                    _settings
-                                                        .saveHistoryOnLongPress
-                                                    ? () => _confirm(
-                                                        addToHistory: true,
-                                                      )
-                                                    : null,
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                            ),
-                          ),
-                        ],
+                      child: Padding(
+                        padding: EdgeInsets.all(padding),
+                        child: _isProgrammer
+                            ? ProgrammerPanel(
+                                input: _programmer,
+                                gap: gap,
+                                onEquals: _confirmProgrammer,
+                                onCopy: _copyCurrentResult,
+                                onHoldEquals: _settings.saveHistoryOnLongPress
+                                    ? () =>
+                                          _confirmProgrammer(addToHistory: true)
+                                    : null,
+                                leadingActions: leadingActions,
+                              )
+                            : _standardPanel(gap, leadingActions),
                       ),
                     ),
                   ],
