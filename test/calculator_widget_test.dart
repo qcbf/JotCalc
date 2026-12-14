@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jotcalc/button_feedback.dart';
 import 'package:jotcalc/calculator_store.dart';
 import 'package:jotcalc/calculator_widgets.dart';
 import 'package:jotcalc/main.dart';
@@ -500,6 +501,80 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'previews and restores button vibration and silences taps and holds',
+    (tester) async {
+      const defaultEffect = 'HapticFeedbackType.lightImpact';
+      const lightEffect = 'HapticFeedbackType.selectionClick';
+      final effects = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate')
+          effects.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final saves = <CalculatorSnapshot>[];
+      await _start(
+        tester,
+        saves,
+        snapshot: CalculatorSnapshot.fromJson({
+          'settings': {'saveHistoryOnLongPress': true},
+        }),
+      );
+
+      Future<void> tap(Finder target, List<Object?> expected) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(effects, expected);
+        effects.clear();
+      }
+
+      final settings = find.byTooltip('设置');
+      final vibration = find.text('按钮震动');
+      final back = find.byType(BackButton);
+      Finder option(String label) => find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(label),
+      );
+
+      await tap(_key('1'), [defaultEffect]);
+      await tap(settings, [defaultEffect]);
+      await tap(vibration, [defaultEffect]);
+      for (final label in ['无', '默认', '轻', '重']) {
+        expect(option(label), findsOneWidget);
+      }
+      await tap(option('轻'), [lightEffect]);
+      await tap(back, [lightEffect]);
+      await tester.longPress(_key('='));
+      await tester.pumpAndSettle();
+      expect(effects, [lightEffect]);
+      effects.clear();
+
+      await tap(settings, [lightEffect]);
+      await tap(vibration, [lightEffect]);
+      await tap(option('重'), [null]);
+      final restored = CalculatorSnapshot.fromJson(saves.last.toJson());
+      expect(restored.settings.buttonVibration, ButtonVibration.heavy);
+      await _start(tester, saves, snapshot: restored);
+      await tap(_key('2'), [null]);
+
+      await tap(settings, [null]);
+      await tap(vibration, [null]);
+      await tap(option('无'), []);
+      expect(saves.last.settings.buttonVibration, ButtonVibration.none);
+      await tap(back, []);
+      await tap(_key('3'), []);
+      await tester.longPress(_key('='));
+      await tester.pumpAndSettle();
+      expect(effects, isEmpty);
+    },
+    skip: kIsWeb,
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
 
   for (final mode in CalculatorMode.values) {
     testWidgets(

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
+import 'button_feedback.dart';
 import 'calculation.dart';
 
 enum AppLanguage {
@@ -41,6 +42,14 @@ class AppStrings {
     ThemeMode.system => _translate('跟随系统', 'Follow system'),
     ThemeMode.light => _translate('浅色', 'Light'),
     ThemeMode.dark => _translate('深色', 'Dark'),
+  };
+
+  String get buttonVibration => _translate('按钮震动', 'Button vibration');
+  String buttonVibrationLabel(ButtonVibration vibration) => switch (vibration) {
+    ButtonVibration.none => _translate('无', 'None'),
+    ButtonVibration.standard => _translate('默认', 'Default'),
+    ButtonVibration.light => _translate('轻', 'Light'),
+    ButtonVibration.heavy => _translate('重', 'Heavy'),
   };
 
   String get persistHistory =>

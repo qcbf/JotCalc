@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
 import 'compact_ellipsis_text.dart';
@@ -30,7 +31,7 @@ class SettingsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: AppStrings.of(context).settings,
-    onPressed: onPressed,
+    onPressed: ButtonFeedback.of(context).wrap(onPressed),
     style: historyActionButtonStyle,
     icon: const HistoryActionIcon.settings(),
   );
@@ -326,6 +327,7 @@ class _HistoryRowState extends State<_HistoryRow> {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
     final entry = widget.entry;
+    final vibration = ButtonFeedback.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -342,12 +344,15 @@ class _HistoryRowState extends State<_HistoryRow> {
           onTapHint: strings.copyResult,
           onLongPressHint: strings.delete,
           customSemanticsActions: {
-            CustomSemanticsAction(label: strings.recallCalculation):
-                widget.onRecall,
+            CustomSemanticsAction(label: strings.recallCalculation): () {
+              vibration.play();
+              widget.onRecall();
+            },
           },
           child: InkWell(
-            onTap: _handleTap,
-            onLongPress: widget.onDelete,
+            enableFeedback: false,
+            onTap: Feedback.wrapForTap(vibration.wrap(_handleTap), context),
+            onLongPress: vibration.wrap(widget.onDelete),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
               child: Column(
@@ -558,6 +563,7 @@ class CalculationDisplay extends StatelessWidget {
 
   Widget _buildEquation(BuildContext context) {
     final strings = AppStrings.of(context);
+    final vibration = ButtonFeedback.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = theme.textTheme.bodyLarge!.copyWith(
@@ -587,7 +593,7 @@ class CalculationDisplay extends StatelessWidget {
           : (isResult ? FontWeight.w600 : FontWeight.w500),
     );
     final suffix = '=${result ?? '??'}';
-    final copy = result == null ? null : onCopy;
+    final copy = result == null ? null : vibration.wrap(onCopy);
     final editor = Semantics(
       label: strings.expression,
       child: ScrollConfiguration(
@@ -596,6 +602,20 @@ class CalculationDisplay extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           onTap: onEdit,
+          contextMenuBuilder: (context, editable) {
+            if (SystemContextMenu.isSupportedByField(editable)) {
+              return SystemContextMenu.editableText(
+                editableTextState: editable,
+              );
+            }
+            return AdaptiveTextSelectionToolbar.buttonItems(
+              anchors: editable.contextMenuAnchors,
+              buttonItems: [
+                for (final item in editable.contextMenuButtonItems)
+                  item.copyWith(onPressed: vibration.wrap(item.onPressed)),
+              ],
+            );
+          },
           showCursor: !isResult,
           keyboardType: TextInputType.none,
           inputFormatters: [
@@ -900,13 +920,16 @@ class CalculatorKeyButton extends StatelessWidget {
           _ => symbol,
         };
     final enabled = onTap != null;
+    final vibration = ButtonFeedback.of(context);
+    final tap = vibration.wrap(onTap);
+    final longPress = vibration.wrap(onLongPress);
 
     return Semantics(
       label: label,
       button: true,
       enabled: enabled,
-      onTap: onTap,
-      onLongPress: onLongPress,
+      onTap: tap,
+      onLongPress: longPress,
       hint: onLongPress == null ? null : strings.holdToSave,
       excludeSemantics: true,
       child: Material(
@@ -916,8 +939,9 @@ class CalculatorKeyButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
+          enableFeedback: longPress == null,
+          onTap: longPress == null ? tap : Feedback.wrapForTap(tap, context),
+          onLongPress: longPress,
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(4),

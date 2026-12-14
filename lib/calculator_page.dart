@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
 import 'calculator_widgets.dart';
@@ -442,6 +443,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
   Future<void> _deleteEntry(HistoryEntry entry) async {
     if (!_skipDeleteConfirmation) {
       final strings = AppStrings.of(context);
+      final vibration = ButtonFeedback.of(context);
       var skip = false;
       final confirmed = await showDialog<bool>(
         context: context,
@@ -462,20 +464,21 @@ class _CalculatorPageState extends State<CalculatorPage> {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(strings.skipDeleteConfirmation),
                   value: skip,
-                  onChanged: (checked) =>
-                      setDialogState(() => skip = checked ?? false),
+                  onChanged: vibration.wrapValue(
+                    (checked) => setDialogState(() => skip = checked ?? false),
+                  ),
                 ),
               ],
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: vibration.wrap(() => Navigator.pop(context, false)),
                 child: Text(
                   MaterialLocalizations.of(context).cancelButtonLabel,
                 ),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: vibration.wrap(() => Navigator.pop(context, true)),
                 child: Text(strings.delete),
               ),
             ],
@@ -494,6 +497,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   Future<void> _clearHistory() async {
     final strings = AppStrings.of(context);
+    final vibration = ButtonFeedback.of(context);
     final programmer = _isProgrammer;
     final hasProgrammerEntries = _history.any(
       (entry) => entry.programmerFormat != null,
@@ -509,14 +513,14 @@ class _CalculatorPageState extends State<CalculatorPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: vibration.wrap(() => Navigator.pop(context, false)),
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: vibration.wrap(() => Navigator.pop(context, true)),
             child: Text(strings.clearHistory),
           ),
         ],
@@ -794,12 +798,13 @@ class _CalculatorPageState extends State<CalculatorPage> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
+    final vibration = ButtonFeedback.of(context);
     final entries = _history
         .where((entry) => (entry.programmerFormat != null) == _isProgrammer)
         .toList(growable: false);
     final clearHistoryButton = IconButton(
       tooltip: strings.clearHistory,
-      onPressed: entries.isEmpty ? null : _clearHistory,
+      onPressed: vibration.wrap(entries.isEmpty ? null : _clearHistory),
       style: historyActionButtonStyle,
       icon: const HistoryActionIcon.trash(),
     );
@@ -834,7 +839,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
               if (drawerHistory)
                 IconButton(
                   tooltip: strings.history,
-                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                  onPressed: vibration.wrap(
+                    () => _scaffoldKey.currentState?.openDrawer(),
+                  ),
                   style: historyActionButtonStyle,
                   icon: const Icon(Icons.history_rounded),
                 ),
@@ -858,8 +865,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
                               clearHistoryButton,
                               IconButton(
                                 tooltip: strings.closeHistory,
-                                onPressed: () =>
-                                    _scaffoldKey.currentState?.closeDrawer(),
+                                onPressed: vibration.wrap(
+                                  () =>
+                                      _scaffoldKey.currentState?.closeDrawer(),
+                                ),
                                 icon: const Icon(Icons.close),
                               ),
                             ],

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'calculator_page.dart';
 import 'calculator_store.dart';
 import 'framework_localizations.dart';
@@ -49,6 +50,7 @@ ThemeData _calculatorTheme(Brightness brightness) {
     colorScheme: colors,
     scaffoldBackgroundColor: colors.surface,
     appBarTheme: AppBarTheme(backgroundColor: colors.surface),
+    tooltipTheme: const TooltipThemeData(enableFeedback: false),
   );
   return theme.copyWith(
     textTheme: theme.textTheme.apply(
@@ -95,7 +97,8 @@ class _JotCalcAppState extends State<JotCalcApp> {
 
   void _onSettingsChanged(CalculatorSettings settings) {
     if (settings.language == _settings.language &&
-        settings.themeMode == _settings.themeMode) {
+        settings.themeMode == _settings.themeMode &&
+        settings.buttonVibration == _settings.buttonVibration) {
       return;
     }
     setState(() => _settings = settings);
@@ -131,7 +134,10 @@ class _JotCalcAppState extends State<JotCalcApp> {
             systemNavigationBarContrastEnforced: false,
             systemNavigationBarIconBrightness: iconBrightness,
           ),
-          child: child!,
+          child: ButtonFeedback(
+            vibration: _settings.buttonVibration,
+            child: child!,
+          ),
         );
       },
       home: CalculatorPage(

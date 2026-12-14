@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'calculator_store.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -46,7 +47,9 @@ class _SettingsPageState extends State<SettingsPage> {
     required T selected,
     required List<T> choices,
     required Widget Function(T) label,
+    ButtonVibration Function(T)? vibrationFor,
   }) {
+    final vibration = ButtonFeedback.of(context);
     return showDialog<T>(
       context: context,
       builder: (context) => AlertDialog(
@@ -55,7 +58,11 @@ class _SettingsPageState extends State<SettingsPage> {
         contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
         content: RadioGroup<T>(
           groupValue: selected,
-          onChanged: (value) => Navigator.pop(context, value),
+          onChanged: (value) {
+            if (value == null) return;
+            (vibrationFor?.call(value) ?? vibration).play();
+            Navigator.pop(context, value);
+          },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -91,8 +98,26 @@ class _SettingsPageState extends State<SettingsPage> {
     _update(_settings.copyWith(themeMode: mode));
   }
 
+  Future<void> _chooseButtonVibration() async {
+    final strings = AppStrings.of(context);
+    final vibration = await _chooseOption(
+      title: strings.buttonVibration,
+      selected: _settings.buttonVibration,
+      choices: ButtonVibration.values,
+      label: (choice) => Text(strings.buttonVibrationLabel(choice)),
+      vibrationFor: (choice) => choice,
+    );
+    if (!mounted ||
+        vibration == null ||
+        vibration == _settings.buttonVibration) {
+      return;
+    }
+    _update(_settings.copyWith(buttonVibration: vibration));
+  }
+
   void _showShortcuts() {
     final strings = AppStrings.of(context);
+    final vibration = ButtonFeedback.of(context);
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -116,7 +141,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: vibration.wrap(() => Navigator.pop(context)),
             child: Text(MaterialLocalizations.of(context).closeButtonLabel),
           ),
         ],
@@ -141,8 +166,14 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final vibration = ButtonFeedback.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(strings.settings)),
+      appBar: AppBar(
+        leading: BackButton(
+          onPressed: vibration.wrap(() => Navigator.maybePop(context)),
+        ),
+        title: Text(strings.settings),
+      ),
       body: SafeArea(
         top: false,
         child: ListView(
@@ -187,38 +218,51 @@ class _SettingsPageState extends State<SettingsPage> {
                 locale: _settings.language.locale,
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _chooseLanguage,
+              onTap: vibration.wrap(_chooseLanguage),
             ),
             ListTile(
               title: Text(strings.theme),
               subtitle: Text(strings.themeModeLabel(_settings.themeMode)),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _chooseTheme,
+              onTap: vibration.wrap(_chooseTheme),
             ),
+            if (ButtonVibration.isSupported)
+              ListTile(
+                title: Text(strings.buttonVibration),
+                subtitle: Text(
+                  strings.buttonVibrationLabel(_settings.buttonVibration),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: vibration.wrap(_chooseButtonVibration),
+              ),
             SwitchListTile(
               title: Text(strings.persistHistory),
               subtitle: Text(strings.persistHistoryDescription),
               value: _settings.persistHistory,
-              onChanged: (value) =>
-                  _update(_settings.copyWith(persistHistory: value)),
+              onChanged: vibration.wrapValue(
+                (value) => _update(_settings.copyWith(persistHistory: value)),
+              ),
             ),
             SwitchListTile(
               title: Text(strings.showHistory),
               value: _settings.showHistory,
-              onChanged: (value) =>
-                  _update(_settings.copyWith(showHistory: value)),
+              onChanged: vibration.wrapValue(
+                (value) => _update(_settings.copyWith(showHistory: value)),
+              ),
             ),
             SwitchListTile(
               title: Text(strings.saveOnLongPress),
               value: _settings.saveHistoryOnLongPress,
-              onChanged: (value) =>
-                  _update(_settings.copyWith(saveHistoryOnLongPress: value)),
+              onChanged: vibration.wrapValue(
+                (value) =>
+                    _update(_settings.copyWith(saveHistoryOnLongPress: value)),
+              ),
             ),
             const Divider(indent: 16, endIndent: 16),
             ListTile(
               title: Text(strings.shortcuts),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _showShortcuts,
+              onTap: vibration.wrap(_showShortcuts),
             ),
             ListTile(
               title: Text(strings.about),
@@ -237,7 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
-              onTap: _openAbout,
+              onTap: vibration.wrap(_openAbout),
             ),
           ],
         ),
@@ -251,7 +295,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Semantics(
       selected: selected,
       child: OutlinedButton.icon(
-        onPressed: () => _selectMode(mode),
+        onPressed: ButtonFeedback.of(context).wrap(() => _selectMode(mode)),
         icon: Icon(icon, size: 18),
         label: Text(label),
         style: OutlinedButton.styleFrom(

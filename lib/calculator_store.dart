@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'programmer_calculation.dart';
 
 enum CalculatorMode { standard, programmer }
@@ -14,6 +15,7 @@ class CalculatorSettings {
     this.mode = CalculatorMode.standard,
     this.language = AppLanguage.simplifiedChinese,
     this.themeMode = ThemeMode.system,
+    this.buttonVibration = ButtonVibration.standard,
     this.persistHistory = true,
     this.showHistory = true,
     this.saveHistoryOnLongPress = false,
@@ -34,6 +36,10 @@ class CalculatorSettings {
         (mode) => mode.name == json['themeMode'],
         orElse: () => ThemeMode.system,
       ),
+      buttonVibration: ButtonVibration.values.firstWhere(
+        (vibration) => vibration.name == json['buttonVibration'],
+        orElse: () => ButtonVibration.standard,
+      ),
       persistHistory: json['persistHistory'] != false,
       showHistory: json['showHistory'] != false,
       saveHistoryOnLongPress: json['saveHistoryOnLongPress'] == true,
@@ -51,6 +57,7 @@ class CalculatorSettings {
   final CalculatorMode mode;
   final AppLanguage language;
   final ThemeMode themeMode;
+  final ButtonVibration buttonVibration;
   final bool persistHistory;
   final bool showHistory;
   final bool saveHistoryOnLongPress;
@@ -61,6 +68,7 @@ class CalculatorSettings {
     CalculatorMode? mode,
     AppLanguage? language,
     ThemeMode? themeMode,
+    ButtonVibration? buttonVibration,
     bool? persistHistory,
     bool? showHistory,
     bool? saveHistoryOnLongPress,
@@ -70,6 +78,7 @@ class CalculatorSettings {
     mode: mode ?? this.mode,
     language: language ?? this.language,
     themeMode: themeMode ?? this.themeMode,
+    buttonVibration: buttonVibration ?? this.buttonVibration,
     persistHistory: persistHistory ?? this.persistHistory,
     showHistory: showHistory ?? this.showHistory,
     saveHistoryOnLongPress:
@@ -84,6 +93,7 @@ class CalculatorSettings {
     'mode': mode.name,
     'language': language.locale.toLanguageTag(),
     'themeMode': themeMode.name,
+    'buttonVibration': buttonVibration.name,
     'persistHistory': persistHistory,
     'showHistory': showHistory,
     'saveHistoryOnLongPress': saveHistoryOnLongPress,

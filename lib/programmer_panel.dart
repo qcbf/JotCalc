@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localization.dart';
+import 'button_feedback.dart';
 import 'calculator_widgets.dart';
 import 'compact_ellipsis_text.dart';
 import 'programmer_calculation.dart';
@@ -126,6 +127,7 @@ class _ProgrammerToolbar extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final wordSize = input.format.wordSize;
+    final vibration = ButtonFeedback.of(context);
     return Row(
       children: [
         ...leadingActions,
@@ -140,12 +142,14 @@ class _ProgrammerToolbar extends StatelessWidget {
         PopupMenuButton<ProgrammerWordSize>(
           tooltip: strings.wordSize,
           initialValue: wordSize,
+          onOpened: vibration.play,
           onSelected: input.selectWordSize,
           position: PopupMenuPosition.under,
           itemBuilder: (context) => [
             for (final size in ProgrammerWordSize.values)
               PopupMenuItem(
                 value: size,
+                onTap: vibration.play,
                 child: Row(
                   spacing: 14,
                   children: [
@@ -215,7 +219,8 @@ class _ProgrammerToolbar extends StatelessWidget {
   ) {
     final colors = Theme.of(context).colorScheme;
     final selected = showBits == input.showBits;
-    void select() => input.setShowBits(showBits);
+    final select = ButtonFeedback.of(context)
+        .wrap(() => input.setShowBits(showBits));
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(6),
     );
@@ -296,7 +301,8 @@ class _RadixSelector extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final selected = radix == input.format.radix;
-    void select() => input.selectRadix(radix);
+    final select = ButtonFeedback.of(context)
+        .wrap(() => input.selectRadix(radix));
 
     return Semantics(
       label: radix.label,
@@ -446,6 +452,7 @@ class _BitPanel extends StatelessWidget {
     builder: (context, bounds) {
       final colors = Theme.of(context).colorScheme;
       final strings = AppStrings.of(context);
+      final vibration = ButtonFeedback.of(context);
       final bits = input.format.wordSize.bits;
       final value = input.value?.toUnsigned(bits);
       final groupsPerRow = math.min(bits ~/ 4, bounds.maxWidth >= 368 ? 4 : 2);
@@ -488,7 +495,7 @@ class _BitPanel extends StatelessWidget {
                         high -= 4
                       ) ...[
                         for (var bit = high; bit > high - 4; bit--)
-                          _bit(colors, strings, bit, value),
+                          _bit(colors, strings, vibration, bit, value),
                         _index(colors, rule, high - 3),
                       ],
                     ],
@@ -530,11 +537,19 @@ class _BitPanel extends StatelessWidget {
     );
   }
 
-  Widget _bit(ColorScheme colors, AppStrings strings, int bit, BigInt? value) {
+  Widget _bit(
+    ColorScheme colors,
+    AppStrings strings,
+    ButtonVibration vibration,
+    int bit,
+    BigInt? value,
+  ) {
     final set = value != null && (value & (BigInt.one << bit)) != BigInt.zero;
     final bitLabel = strings.bitPosition(bit);
     final digit = value == null ? '–' : (set ? '1' : '0');
-    final onTap = value == null ? null : () => input.toggleBit(bit);
+    final onTap = vibration.wrap(
+      value == null ? null : () => input.toggleBit(bit),
+    );
     return Semantics(
       label: bitLabel,
       value: digit,
