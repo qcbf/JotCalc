@@ -505,19 +505,29 @@ void main() {
   testWidgets(
     'previews and restores button vibration and silences taps and holds',
     (tester) async {
-      const defaultEffect = 'HapticFeedbackType.lightImpact';
-      const lightEffect = 'HapticFeedbackType.selectionClick';
+      const vibrationChannel = MethodChannel(
+        'io.github.qcbf.jotcalc/button_vibration',
+      );
+      const defaultEffect = {'durationMs': 38, 'amplitude': 200};
+      const lightEffect = {'durationMs': 20, 'amplitude': 128};
+      const heavyEffect = {'durationMs': 55, 'amplitude': 240};
       final effects = <Object?>[];
       final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(vibrationChannel, (call) async {
+        expect(call.method, 'vibrate');
+        effects.add(call.arguments);
+        return null;
+      });
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'HapticFeedback.vibrate') {
-          effects.add(call.arguments);
+          effects.add(call.method);
         }
         return null;
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(vibrationChannel, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
       final saves = <CalculatorSnapshot>[];
       await _start(
         tester,
@@ -557,14 +567,14 @@ void main() {
 
       await tap(settings, [lightEffect]);
       await tap(vibration, [lightEffect]);
-      await tap(option('重'), [null]);
+      await tap(option('重'), [heavyEffect]);
       final restored = CalculatorSnapshot.fromJson(saves.last.toJson());
       expect(restored.settings.buttonVibration, ButtonVibration.heavy);
       await _start(tester, saves, snapshot: restored);
-      await tap(_key('2'), [null]);
+      await tap(_key('2'), [heavyEffect]);
 
-      await tap(settings, [null]);
-      await tap(vibration, [null]);
+      await tap(settings, [heavyEffect]);
+      await tap(vibration, [heavyEffect]);
       await tap(option('无'), []);
       expect(saves.last.settings.buttonVibration, ButtonVibration.none);
       await tap(back, []);

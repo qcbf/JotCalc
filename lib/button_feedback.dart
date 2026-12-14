@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,15 +7,19 @@ import 'button_vibration_stub.dart'
     as web;
 
 enum ButtonVibration {
-  none(0, null),
-  standard(20, HapticFeedback.lightImpact),
-  light(10, HapticFeedback.selectionClick),
-  heavy(35, HapticFeedback.vibrate);
+  none(0, 0),
+  standard(38, 200),
+  light(20, 128),
+  heavy(55, 240);
 
-  const ButtonVibration(this._webDuration, this._androidFeedback);
+  const ButtonVibration(this._durationMs, this._amplitude);
 
-  final int _webDuration;
-  final Future<void> Function()? _androidFeedback;
+  static const _androidChannel = MethodChannel(
+    'io.github.qcbf.jotcalc/button_vibration',
+  );
+
+  final int _durationMs;
+  final int _amplitude;
 
   static bool get isSupported => kIsWeb
       ? web.isSupported
@@ -26,9 +28,12 @@ enum ButtonVibration {
   void play() {
     if (this == none || !isSupported) return;
     if (kIsWeb) {
-      web.vibrate(_webDuration);
+      web.vibrate(_durationMs);
     } else {
-      unawaited(_androidFeedback?.call());
+      _androidChannel.invokeMethod<void>('vibrate', {
+        'durationMs': _durationMs,
+        'amplitude': _amplitude,
+      }).ignore();
     }
   }
 
