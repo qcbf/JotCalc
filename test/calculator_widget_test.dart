@@ -510,8 +510,9 @@ void main() {
       final effects = <Object?>[];
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'HapticFeedback.vibrate')
+        if (call.method == 'HapticFeedback.vibrate') {
           effects.add(call.arguments);
+        }
         return null;
       });
       addTearDown(
