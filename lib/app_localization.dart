@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import 'button_feedback.dart';
 import 'calculation.dart';
+import 'result_formatting.dart';
 
 enum AppLanguage {
   simplifiedChinese(Locale('zh', 'CN'), '简体中文'),
@@ -50,6 +51,13 @@ class AppStrings {
     ButtonVibration.standard => _translate('默认', 'Default'),
     ButtonVibration.light => _translate('轻', 'Light'),
     ButtonVibration.heavy => _translate('重', 'Heavy'),
+  };
+
+  String get resultGrouping => _translate('结果分组', 'Result grouping');
+  String resultGroupingLabel(ResultGrouping grouping) => switch (grouping) {
+    ResultGrouping.none => _translate('不分组', 'None'),
+    ResultGrouping.thousands => _translate('千位分组', 'Thousands'),
+    ResultGrouping.tenThousands => _translate('万位分组', 'Ten-thousands'),
   };
 
   String get persistHistory =>

@@ -11,6 +11,7 @@ import 'button_feedback.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
 import 'compact_ellipsis_text.dart';
+import 'result_formatting.dart';
 
 const _tabularFigures = [FontFeature.tabularFigures()];
 const _historyActionIconSize = 20.0;
@@ -204,6 +205,7 @@ class HistoryPane extends StatelessWidget {
     required this.onCopy,
     required this.onRecall,
     required this.onDelete,
+    this.resultGrouping = ResultGrouping.none,
     this.showDivider = false,
   });
 
@@ -215,6 +217,7 @@ class HistoryPane extends StatelessWidget {
   final ValueChanged<HistoryEntry> onCopy;
   final ValueChanged<HistoryEntry> onRecall;
   final ValueChanged<HistoryEntry> onDelete;
+  final ResultGrouping resultGrouping;
   final bool showDivider;
 
   @override
@@ -254,6 +257,7 @@ class HistoryPane extends StatelessWidget {
                           return _HistoryRow(
                             key: ObjectKey(entry),
                             entry: entry,
+                            resultGrouping: resultGrouping,
                             onCopy: () => onCopy(entry),
                             onRecall: () => onRecall(entry),
                             onDelete: () => onDelete(entry),
@@ -285,12 +289,14 @@ class _HistoryRow extends StatefulWidget {
   const _HistoryRow({
     super.key,
     required this.entry,
+    this.resultGrouping = ResultGrouping.none,
     required this.onCopy,
     required this.onRecall,
     required this.onDelete,
   });
 
   final HistoryEntry entry;
+  final ResultGrouping resultGrouping;
   final VoidCallback onCopy;
   final VoidCallback onRecall;
   final VoidCallback onDelete;
@@ -378,7 +384,7 @@ class _HistoryRowState extends State<_HistoryRow> {
                   ),
                   const SizedBox(height: 2),
                   CompactEllipsisText(
-                    entry.result,
+                    formatResult(entry.result, widget.resultGrouping),
                     textAlign: TextAlign.right,
                     style: const TextStyle(
                       fontSize: 16,
@@ -524,6 +530,7 @@ class CalculationDisplay extends StatelessWidget {
     this.allowAdvancedInput = false,
     this.inputFormatter,
     this.result,
+    this.resultGrouping = ResultGrouping.none,
     this.issue,
     this.showError = false,
     this.onCopy,
@@ -555,6 +562,7 @@ class CalculationDisplay extends StatelessWidget {
   final double smallFontSize;
   final TextInputFormatter? inputFormatter;
   final String? result;
+  final ResultGrouping resultGrouping;
   final CalculationIssue? issue;
   final bool showError;
   final VoidCallback? onCopy;
@@ -592,7 +600,8 @@ class CalculationDisplay extends StatelessWidget {
           ? FontWeight.bold
           : (isResult ? FontWeight.w600 : FontWeight.w500),
     );
-    final suffix = '=${result ?? '??'}';
+    final suffix =
+        '=${result == null ? '??' : formatResult(result!, resultGrouping)}';
     final copy = result == null ? null : vibration.wrap(onCopy);
     final editor = Semantics(
       label: strings.expression,

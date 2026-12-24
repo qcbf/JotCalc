@@ -5,6 +5,16 @@ import 'package:jotcalc/calculator_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('persists the result grouping preference', () {
+    const settings = CalculatorSettings(
+      resultGrouping: ResultGrouping.tenThousands,
+    );
+
+    final restored = CalculatorSettings.fromJson(settings.toJson());
+
+    expect(restored.resultGrouping, ResultGrouping.tenThousands);
+  });
+
   test('stores the newest queued snapshot after the active write', () async {
     final preferences = _Preferences();
     final store = CalculatorStore(preferences: preferences);

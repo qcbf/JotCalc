@@ -18,7 +18,7 @@ A tape-style calculator for Android, Windows x64, and the web, with Standard and
 - **Standard mode** previews results as you enter arithmetic expressions and percentages.
 - **Programmer mode** converts between HEX, DEC, OCT, and BIN. Work with 8-, 16-, 32-, or 64-bit integers, apply bitwise operations and shifts, and toggle individual bits in the bit editor.
 - **History** is saved locally by default. Click or tap an entry to copy its result, or double-click or double-tap to reopen the calculation. Drag to resize the sidebar or hide it in Settings.
-- **Preferences** include light, dark, and system themes and a choice of English or Simplified Chinese.
+- **Preferences** include light, dark, and system themes, a choice of English or Simplified Chinese, and optional result grouping by thousands or ten-thousands.
 
 Switch modes under **Settings → Calculator mode**. On Windows, use **Alt+1** for Standard or **Alt+2** for Programmer.
 

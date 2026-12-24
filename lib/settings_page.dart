@@ -115,6 +115,20 @@ class _SettingsPageState extends State<SettingsPage> {
     _update(_settings.copyWith(buttonVibration: vibration));
   }
 
+  Future<void> _chooseResultGrouping() async {
+    final strings = AppStrings.of(context);
+    final grouping = await _chooseOption(
+      title: strings.resultGrouping,
+      selected: _settings.resultGrouping,
+      choices: ResultGrouping.values,
+      label: (choice) => Text(strings.resultGroupingLabel(choice)),
+    );
+    if (!mounted || grouping == null || grouping == _settings.resultGrouping) {
+      return;
+    }
+    _update(_settings.copyWith(resultGrouping: grouping));
+  }
+
   void _showShortcuts() {
     final strings = AppStrings.of(context);
     final vibration = ButtonFeedback.of(context);
@@ -225,6 +239,14 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: Text(strings.themeModeLabel(_settings.themeMode)),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: vibration.wrap(_chooseTheme),
+            ),
+            ListTile(
+              title: Text(strings.resultGrouping),
+              subtitle: Text(
+                strings.resultGroupingLabel(_settings.resultGrouping),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: vibration.wrap(_chooseResultGrouping),
             ),
             if (ButtonVibration.isSupported)
               ListTile(

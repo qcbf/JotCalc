@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_localization.dart';
 import 'button_feedback.dart';
 import 'programmer_calculation.dart';
+import 'result_formatting.dart';
+
+export 'result_formatting.dart';
 
 enum CalculatorMode { standard, programmer }
 
@@ -16,6 +19,7 @@ class CalculatorSettings {
     this.language = AppLanguage.simplifiedChinese,
     this.themeMode = ThemeMode.system,
     this.buttonVibration = ButtonVibration.standard,
+    this.resultGrouping = ResultGrouping.none,
     this.persistHistory = true,
     this.showHistory = true,
     this.saveHistoryOnLongPress = false,
@@ -40,6 +44,10 @@ class CalculatorSettings {
         (vibration) => vibration.name == json['buttonVibration'],
         orElse: () => ButtonVibration.standard,
       ),
+      resultGrouping: ResultGrouping.values.firstWhere(
+        (grouping) => grouping.name == json['resultGrouping'],
+        orElse: () => ResultGrouping.none,
+      ),
       persistHistory: json['persistHistory'] != false,
       showHistory: json['showHistory'] != false,
       saveHistoryOnLongPress: json['saveHistoryOnLongPress'] == true,
@@ -58,6 +66,7 @@ class CalculatorSettings {
   final AppLanguage language;
   final ThemeMode themeMode;
   final ButtonVibration buttonVibration;
+  final ResultGrouping resultGrouping;
   final bool persistHistory;
   final bool showHistory;
   final bool saveHistoryOnLongPress;
@@ -69,6 +78,7 @@ class CalculatorSettings {
     AppLanguage? language,
     ThemeMode? themeMode,
     ButtonVibration? buttonVibration,
+    ResultGrouping? resultGrouping,
     bool? persistHistory,
     bool? showHistory,
     bool? saveHistoryOnLongPress,
@@ -79,6 +89,7 @@ class CalculatorSettings {
     language: language ?? this.language,
     themeMode: themeMode ?? this.themeMode,
     buttonVibration: buttonVibration ?? this.buttonVibration,
+    resultGrouping: resultGrouping ?? this.resultGrouping,
     persistHistory: persistHistory ?? this.persistHistory,
     showHistory: showHistory ?? this.showHistory,
     saveHistoryOnLongPress:
@@ -94,6 +105,7 @@ class CalculatorSettings {
     'language': language.locale.toLanguageTag(),
     'themeMode': themeMode.name,
     'buttonVibration': buttonVibration.name,
+    'resultGrouping': resultGrouping.name,
     'persistHistory': persistHistory,
     'showHistory': showHistory,
     'saveHistoryOnLongPress': saveHistoryOnLongPress,

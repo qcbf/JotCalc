@@ -14,6 +14,7 @@ import 'calculator_widgets.dart';
 import 'compact_ellipsis_text.dart';
 import 'programmer_input.dart';
 import 'programmer_panel.dart';
+import 'result_formatting.dart';
 import 'settings_page.dart';
 
 enum _DisplayPhase { editing, confirmed, error }
@@ -155,6 +156,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   bool get _isProgrammer => _settings.mode == CalculatorMode.programmer;
+
+  ResultGrouping get _resultGrouping =>
+      _isProgrammer ? ResultGrouping.none : _settings.resultGrouping;
 
   FocusNode get _activeEditorFocus =>
       _isProgrammer ? _programmer.focusNode : _editorFocus;
@@ -456,7 +460,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CompactEllipsisText(
-                  '${entry.expression} = ${entry.result}',
+                  '${entry.expression} = ${formatResult(entry.result, _resultGrouping)}',
                   maxLines: 3,
                 ),
                 CheckboxListTile(
@@ -719,6 +723,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     header: header,
     entries: entries,
     controller: _historyScroll,
+    resultGrouping: _resultGrouping,
     onCopy: (entry) => _copyValue(entry.result),
     onRecall: inDrawer
         ? (entry) {
@@ -744,6 +749,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
             isResult: display.phase == _DisplayPhase.confirmed,
             allowAdvancedInput: _allowAdvancedInput,
             result: result,
+            resultGrouping: _resultGrouping,
             issue: display.issue,
             showError: display.phase == _DisplayPhase.error,
             onCopy: _copyCurrentResult,
