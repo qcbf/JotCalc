@@ -11,7 +11,6 @@ import 'button_feedback.dart';
 import 'calculation.dart';
 import 'calculator_store.dart';
 import 'compact_ellipsis_text.dart';
-import 'result_formatting.dart';
 
 const _tabularFigures = [FontFeature.tabularFigures()];
 const _historyActionIconSize = 20.0;

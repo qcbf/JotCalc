@@ -14,7 +14,6 @@ import 'calculator_widgets.dart';
 import 'compact_ellipsis_text.dart';
 import 'programmer_input.dart';
 import 'programmer_panel.dart';
-import 'result_formatting.dart';
 import 'settings_page.dart';
 
 enum _DisplayPhase { editing, confirmed, error }
